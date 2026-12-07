@@ -19,7 +19,7 @@ return [
     | Объявление над всеми страницами сайта (resources/views/partials/site-notice.blade.php).
     | Выключить: SITE_NOTICE=false в .env и artisan config:cache.
     */
-    'site_notice' => (bool) env('SITE_NOTICE', true),
+    'site_notice' => (bool) env('SITE_NOTICE', false),
 
     /*
     |--------------------------------------------------------------------------
