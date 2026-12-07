@@ -28,11 +28,16 @@ class UnlockPresentation
             $user = User::query()->whereKey($presentation->user_id)->lockForUpdate()->first();
             $fresh = Presentation::query()->whereKey($presentation->getKey())->lockForUpdate()->first();
 
-            if ($user === null || $fresh === null || ! $fresh->isLocked() || $user->credits < 1) {
+            if ($user === null || $fresh === null || ! $fresh->isLocked() || $user->balance() < 1) {
                 return false;
             }
 
-            $user->decrement('credits');
+            // Сначала тарифная генерация (сгорает), потом разовая
+            if ($user->planCredits() > 0) {
+                $user->decrement('plan_credits');
+            } else {
+                $user->decrement('credits');
+            }
             // paid_with = unlocked: была пробной, открыта за генерацию
             $fresh->update(['unlocked_at' => now(), 'paid_with' => 'unlocked']);
 

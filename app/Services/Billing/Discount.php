@@ -36,9 +36,20 @@ final class Discount
      * скидкой ещё не пользовались, и она либо не начата, либо идёт.
      * Истёкшую неиспользованную второй раз не предлагаем.
      */
+    /**
+     * Скидки включены. Сейчас выключены все разом — кнопка, акция
+     * «Мы обновились», скидка в письме-напоминании. Вернуть:
+     * BILLING_DISCOUNTS=true в .env
+     */
+    public static function enabled(): bool
+    {
+        return (bool) config('billing.discounts_enabled', false);
+    }
+
     public static function offerable(User $user): bool
     {
-        return $user->credits < 1
+        return self::enabled()
+            && $user->balance() < 1
             && $user->trial_used
             && $user->discount_used_at === null
             && ($user->promo_clicked_at === null || self::active($user));
@@ -107,6 +118,10 @@ final class Discount
      */
     public static function current(User $user): ?array
     {
+        if (! self::enabled()) {
+            return null;
+        }
+
         $options = [];
 
         if (UpdateOffer::active($user)) {

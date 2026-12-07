@@ -163,7 +163,7 @@ class Presentation extends Model
     public function access(): ?string
     {
         return match ($this->paid_with) {
-            'credit' => 'paid',
+            'credit', 'plan' => 'paid',
             'unlocked' => 'unlocked',
             'trial' => 'trial',
             default => null,

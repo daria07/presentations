@@ -54,10 +54,20 @@ test('напоминание уходит один раз, со ссылкой �
     (new SendTrialFollowUp($user->id))->handle();
     (new SendTrialFollowUp($user->id))->handle();
 
+    // Скидки выключены — письмо без скидки
     Mail::assertSentCount(1);
     Mail::assertSent(TrialFollowUp::class, fn (TrialFollowUp $mail) => $mail->hasTo($user->email)
-        && $mail->discount !== null);
+        && $mail->discount === null);
+});
 
+test('со включёнными скидками напоминание приходит со скидкой', function () {
+    Mail::fake();
+    config(['billing.discounts_enabled' => true]);
+    $user = trialUser();
+
+    (new SendTrialFollowUp($user->id))->handle();
+
+    Mail::assertSent(TrialFollowUp::class, fn (TrialFollowUp $mail) => $mail->discount !== null);
     expect($user->refresh()->discount_until)->not->toBeNull();
 });
 

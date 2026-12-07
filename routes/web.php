@@ -93,6 +93,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('throttle:10,1')
             ->name('discount');
 
+        // Включить или отключить автопродление подписки
+        Route::post('auto-renew', [BillingController::class, 'autoRenew'])
+            ->middleware('throttle:10,1')
+            ->name('auto-renew');
+
         Route::post('checkout', [BillingController::class, 'checkout'])
             ->middleware('throttle:10,1')
             ->name('checkout');

@@ -44,7 +44,8 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
                 // Остаток генераций нужен в шапке на каждой странице,
                 // иначе человек узнаёт о нуле только в момент отказа
-                'credits' => $request->user()?->credits,
+                // Тарифные (на месяц) + разовые
+                'credits' => $request->user()?->balance(),
                 'trialUsed' => $request->user()?->trial_used,
                 // Ссылка на кабинет показывается только своим
                 'isAdmin' => (bool) $request->user()?->isAdmin(),

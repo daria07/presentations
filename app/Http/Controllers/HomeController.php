@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Presentations\PresentationController;
+use App\Services\Billing\Billing;
 use App\Services\Billing\Package;
 use App\Services\Deck\Looks;
 use Inertia\Inertia;
@@ -34,8 +35,13 @@ class HomeController extends Controller
                 'perCredit' => number_format($p->pricePerCredit() / 100, 0, ',', ' '),
                 'note' => $p->note,
                 'popular' => $p->popular,
+                'monthly' => $p->monthly,
+                'features' => $p->features,
+                'description' => $p->description,
             ], $packages),
             'freeSlides' => PresentationController::FREE_MAX_SLIDES,
+            // Подписки продлеваются сами — от этого зависят подписи тарифов
+            'recurring' => Billing::recurring(),
         ])->withViewData([
             // Заголовок и описание для поисковой выдачи: что это, что
             // получит человек, сколько стоит. Тот же заголовок ставит

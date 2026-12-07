@@ -18,7 +18,16 @@ readonly class Package
         public string $note,
         public bool $popular,
         public bool $test = false,
+        // Месячный тариф: генерации на 30 дней, не переносятся
+        public bool $monthly = false,
+        /** @var array<int, string> строки на карточке тарифа */
+        public array $features = [],
+        // Для кого тариф — строкой под названием
+        public string $description = '',
     ) {}
+
+    /** Сколько дней живут генерации месячного тарифа */
+    public const DAYS = 30;
 
     public static function find(string $key): self
     {
@@ -71,6 +80,9 @@ readonly class Package
             note: $data['note'] ?? '',
             popular: $data['popular'] ?? false,
             test: $data['test'] ?? false,
+            monthly: (bool) ($data['monthly'] ?? false),
+            features: array_values((array) ($data['features'] ?? [])),
+            description: (string) ($data['description'] ?? ''),
         );
     }
 

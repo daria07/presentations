@@ -106,7 +106,7 @@ class RedrawImages extends Command
             ->where('status', PresentationStatus::Ready)
             ->when($this->option('id'), fn (Builder $q, array $ids) => $q->whereIn('id', $ids))
             ->when($this->option('since'), fn (Builder $q, string $since) => $q->where('created_at', '>=', $since))
-            ->when(! $this->option('all'), fn (Builder $q) => $q->whereIn('paid_with', ['credit', 'unlocked']))
+            ->when(! $this->option('all'), fn (Builder $q) => $q->whereIn('paid_with', ['credit', 'plan', 'unlocked']))
             ->orderBy('id')
             ->get()
             ->filter(fn (Presentation $p) => $this->missing($p) > 0)

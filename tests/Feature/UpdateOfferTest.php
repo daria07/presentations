@@ -22,6 +22,8 @@ beforeEach(function () {
     $this->withoutVite();
     config([
         'billing.provider' => 'fake',
+        // Скидки сейчас выключены; механизм проверяем включённым
+        'billing.discounts_enabled' => true,
         'billing.discount' => ['percent' => 30, 'hours' => 48],
         'billing.update_offer' => [
             'percent' => 50,

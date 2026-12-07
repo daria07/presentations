@@ -22,7 +22,7 @@ class YooKassaGateway implements PaymentGateway
 {
     private const ENDPOINT = 'https://api.yookassa.ru/v3/payments';
 
-    public function checkout(Payment $payment, string $returnUrl): string
+    public function checkout(Payment $payment, string $returnUrl, bool $saveMethod = false): string
     {
         $body = [
             'amount' => [
@@ -34,9 +34,16 @@ class YooKassaGateway implements PaymentGateway
                 'type' => 'redirect',
                 'return_url' => $returnUrl,
             ],
-            'description' => "Пакет генераций: {$payment->credits_granted} шт.",
+            'description' => $this->describe($payment),
             'metadata' => ['payment_id' => $payment->id],
         ];
+
+        // Подписка с автопродлением: ЮKassa сохранит карту, и следующие
+        // месяцы спишем без участия человека (charge). Автоплатежи должны
+        // быть включены в магазине ЮKassa — их подключает менеджер
+        if ($saveMethod) {
+            $body['save_payment_method'] = true;
+        }
 
         // Состав заказа для чека передаём, только если фискализация
         // включена. Подробности — в config/billing.php
@@ -78,6 +85,58 @@ class YooKassaGateway implements PaymentGateway
         }
 
         return (string) $url;
+    }
+
+    /**
+     * Автопродление: платёж с сохранённой карты, без страницы оплаты.
+     * Итог чаще всего приходит сразу (succeeded или canceled), иногда —
+     * pending, тогда его досообщит вебхук.
+     */
+    public function charge(Payment $payment, string $methodId): array
+    {
+        $body = [
+            'amount' => [
+                'value' => $this->money($payment->amount),
+                'currency' => $payment->currency,
+            ],
+            'capture' => true,
+            'payment_method_id' => $methodId,
+            'description' => $this->describe($payment),
+            'metadata' => ['payment_id' => $payment->id],
+        ];
+
+        if (config('billing.yookassa.receipts')) {
+            $body['receipt'] = $this->receipt($payment);
+        }
+
+        $response = $this->request()
+            ->withHeaders(['Idempotence-Key' => 'payment-'.$payment->id])
+            ->post(self::ENDPOINT, $body);
+
+        if ($response->failed()) {
+            Log::error('ЮKassa: не удалось списать по подписке', [
+                'payment' => $payment->id,
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
+
+            return ['id' => 'failed-'.$payment->id, 'status' => 'canceled'];
+        }
+
+        return [
+            'id' => (string) $response->json('id'),
+            'status' => (string) $response->json('status'),
+        ];
+    }
+
+    private function describe(Payment $payment): string
+    {
+        $key = $payment->payload['package'] ?? null;
+        $title = is_string($key) ? config("billing.packages.{$key}.title") : null;
+
+        return config("billing.packages.{$key}.monthly")
+            ? "Подписка «{$title}» на месяц: {$payment->credits_granted} генераций"
+            : "Пакет генераций: {$payment->credits_granted} шт.";
     }
 
     /**
@@ -130,11 +189,22 @@ class YooKassaGateway implements PaymentGateway
             return null;
         }
 
+        // Сохранённая карта для автопродления: id и подпись «Карта *4242»
+        $methodId = $response->json('payment_method.id');
+        $last4 = $response->json('payment_method.card.last4');
+
         return [
             'id' => (string) $response->json('id'),
             'paid' => $status === 'succeeded',
             'amount' => (int) round(((float) $response->json('amount.value')) * 100),
             'currency' => (string) $response->json('amount.currency'),
+            'method' => is_string($methodId) ? [
+                'id' => $methodId,
+                'saved' => (bool) $response->json('payment_method.saved'),
+                'title' => is_string($last4)
+                    ? 'Карта *'.$last4
+                    : (string) ($response->json('payment_method.title') ?? 'Сохранённый способ оплаты'),
+            ] : null,
         ];
     }
 

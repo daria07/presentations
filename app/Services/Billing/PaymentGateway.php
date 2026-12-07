@@ -4,32 +4,26 @@ namespace App\Services\Billing;
 
 use App\Models\Payment;
 
-/**
- * Контракт платёжного провайдера.
- *
- * Всё остальное приложение знает только про этот интерфейс, поэтому
- * смена ЮKassa на что-то другое не заденет ни начисление кредитов,
- * ни историю платежей, ни интерфейс.
- */
 interface PaymentGateway
 {
     /**
-     * Создаёт платёж на стороне провайдера и возвращает адрес,
-     * куда отправить человека платить.
+     * Заводит платёж и возвращает адрес страницы оплаты.
+     *
+     * $saveMethod — попросить провайдера сохранить способ оплаты для
+     * автопродления подписки (человек согласился на него при покупке).
      */
-    public function checkout(Payment $payment, string $returnUrl): string;
+    public function checkout(Payment $payment, string $returnUrl, bool $saveMethod = false): string;
 
     /**
-     * Разбирает входящий вебхук. Возвращает идентификатор платежа
-     * у провайдера, признак успеха и сумму, которую провайдер считает
-     * фактически принятой, — либо null, если сообщение не про оплату,
-     * платёж ещё в пути или проверка не прошла.
+     * Списание с сохранённого способа оплаты — без участия человека.
      *
-     * Сумма нужна, чтобы начислять генерации по тому, сколько человек
-     * действительно заплатил, а не по тому, что мы ожидали при
-     * создании платежа.
-     *
-     * @return array{id: string, paid: bool, amount?: int, currency?: string}|null
+     * @return array{id: string, status: string} status: succeeded | canceled | pending
+     */
+    public function charge(Payment $payment, string $methodId): array;
+
+    /**
+     * @return array{id: string, paid: bool, amount?: int, currency?: string,
+     *               method?: array{id: string, saved: bool, title: string}|null}|null
      */
     public function parseWebhook(array $payload, array $headers): ?array;
 }

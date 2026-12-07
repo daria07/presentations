@@ -76,7 +76,7 @@ class AdminController extends Controller
      * за обе заплатили. Пробные — те, что так и остались бесплатными.
      */
     public const RECENT_ACCESS = [
-        'paid' => ['credit', 'unlocked'],
+        'paid' => ['credit', 'plan', 'unlocked'],
         'trial' => ['trial'],
     ];
 
@@ -348,7 +348,7 @@ class AdminController extends Controller
                 'id' => $u->id,
                 'name' => $u->name,
                 'email' => $u->email,
-                'credits' => $u->credits,
+                'credits' => $u->balance(),
                 'trialUsed' => (bool) $u->trial_used,
                 'presentations' => (int) $u->presentations_count,
                 'paid' => (int) $u->paid_total,
@@ -433,7 +433,7 @@ class AdminController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'credits' => $user->credits,
+                'credits' => $user->balance(),
                 'trialUsed' => (bool) $user->trial_used,
                 'verified' => $user->email_verified_at !== null,
                 'twoFactor' => $user->two_factor_confirmed_at !== null,

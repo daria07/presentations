@@ -63,7 +63,55 @@ class Billing
             ]),
         ]);
 
-        return $this->gateway->checkout($payment, $returnUrl);
+        // Подписка с автопродлением — просим провайдера сохранить карту
+        return $this->gateway->checkout($payment, $returnUrl, $package->monthly && self::recurring());
+    }
+
+    /**
+     * Автопродление включено в настройках (BILLING_RECURRING). Пока
+     * ЮKassa не включила магазину автоплатежи, держим выключенным:
+     * иначе платёж с сохранением карты она отклонит.
+     */
+    public static function recurring(): bool
+    {
+        return (bool) config('billing.recurring', false);
+    }
+
+    /**
+     * Продление подписки с сохранённой карты. Зовёт RenewSubscriptions.
+     *
+     * Итог обычно приходит сразу: оплачено — продлеваем, отказ —
+     * считаем попытку. pending — ждём вебхук.
+     */
+    public function renew(User $user): ?Payment
+    {
+        if (! $user->renewsAutomatically() || ! isset(config('billing.packages')[$user->plan])) {
+            return null;
+        }
+
+        $package = Package::find((string) $user->plan);
+
+        $payment = $user->payments()->create([
+            'provider' => config('billing.provider'),
+            'provider_payment_id' => 'pending_'.Str::uuid(),
+            'amount' => $package->amount,
+            'discount_percent' => 0,
+            'currency' => config('billing.currency'),
+            'credits_granted' => $package->credits,
+            'status' => PaymentStatus::Pending,
+            'payload' => ['package' => $package->key, 'renewal' => true],
+        ]);
+
+        $user->forceFill(['renew_attempted_at' => now()])->save();
+
+        $result = $this->gateway->charge($payment, (string) $user->payment_method_id);
+        $payment->update(['provider_payment_id' => $result['id']]);
+
+        if ($result['status'] === 'succeeded' || $result['status'] === 'canceled') {
+            $this->settle($result['id'], $result['status'] === 'succeeded');
+        }
+
+        return $payment->refresh();
     }
 
     /**
@@ -83,6 +131,7 @@ class Billing
             $event['paid'],
             $payload,
             $event['amount'] ?? null,
+            $event['method'] ?? null,
         );
     }
 
@@ -97,14 +146,21 @@ class Billing
      * принято, в копейках. Если не совпадает с суммой платежа,
      * генерации не начисляются: расхождение значит, что платёж
      * подменили или мы смотрим не на тот заказ.
+     *
+     * $method — сохранённая карта для автопродления, если провайдер её
+     * сохранил: id у провайдера и подпись «Карта *4242».
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array{id: string, saved: bool, title: string}|null  $method
      */
     public function settle(
         string $providerPaymentId,
         bool $paid,
         array $payload = [],
         ?int $paidAmount = null,
+        ?array $method = null,
     ): bool {
-        return DB::transaction(function () use ($providerPaymentId, $paid, $payload, $paidAmount): bool {
+        return DB::transaction(function () use ($providerPaymentId, $paid, $payload, $paidAmount, $method): bool {
             $payment = Payment::query()
                 ->where('provider_payment_id', $providerPaymentId)
                 ->lockForUpdate()
@@ -126,6 +182,12 @@ class Billing
             ]);
 
             if (! $paid) {
+                // Не прошло автопродление — считаем попытку; после трёх
+                // выключаем и пишем человеку (RenewSubscriptions)
+                if (! empty($payment->payload['renewal'])) {
+                    $payment->user->increment('renew_attempts');
+                }
+
                 return false;
             }
 
@@ -141,7 +203,28 @@ class Billing
                 return false;
             }
 
-            $payment->user->increment('credits', $payment->credits_granted);
+            // Месячный тариф — генерации на 30 дней (не переносятся),
+            // разовая покупка — генерации навсегда. Старые ключи пакетов
+            // (three, ten) в конфиге уже нет — их начисляем как разовые
+            $key = $payment->payload['package'] ?? null;
+            $monthly = is_string($key) && (bool) config("billing.packages.{$key}.monthly", false);
+
+            if ($monthly) {
+                $renewal = ! empty($payment->payload['renewal']);
+                $payment->user->grantPlan(Package::find($key), $renewal);
+
+                // Первая оплата подписки: карта сохранена — включаем
+                // автопродление. Отключить можно на странице тарифов
+                if (! $renewal && $method !== null && $method['saved'] && self::recurring()) {
+                    $payment->user->forceFill([
+                        'auto_renew' => true,
+                        'payment_method_id' => $method['id'],
+                        'payment_method_title' => $method['title'],
+                    ])->save();
+                }
+            } else {
+                $payment->user->increment('credits', $payment->credits_granted);
+            }
 
             // Скидка — на одну покупку: оплатили со скидкой, значит
             // она использована, и кнопка больше не появится

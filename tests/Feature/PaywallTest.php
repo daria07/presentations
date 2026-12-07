@@ -116,12 +116,13 @@ test('оплата с закрытой презентации сразу отк�
     $presentation = trialDeck();
     $user = $presentation->user;
 
-    Billing::make()->start($user, Package::find('three'), '/', $presentation);
+    Billing::make()->start($user, Package::find('standard'), '/', $presentation);
     Billing::make()->settle(Payment::latest('id')->first()->provider_payment_id, true);
 
-    // Три купленных, одна ушла на открытие
+    // Десять на месяц, одна ушла на открытие — тарифная, а не разовая
     expect($presentation->refresh()->isLocked())->toBeFalse()
-        ->and($user->refresh()->credits)->toBe(2);
+        ->and($user->refresh()->plan_credits)->toBe(9)
+        ->and($user->credits)->toBe(0);
 
     Queue::assertPushed(RenderPresentation::class);
 });
@@ -131,11 +132,11 @@ test('обычная покупка пробную презентацию не �
     $presentation = trialDeck();
     $user = $presentation->user;
 
-    Billing::make()->start($user, Package::find('three'), '/');
+    Billing::make()->start($user, Package::find('standard'), '/');
     Billing::make()->settle(Payment::latest('id')->first()->provider_payment_id, true);
 
     expect($presentation->refresh()->isLocked())->toBeTrue()
-        ->and($user->refresh()->credits)->toBe(3);
+        ->and($user->refresh()->balance())->toBe(10);
 });
 
 test('в админке видно, пробная версия или оплаченная', function () {

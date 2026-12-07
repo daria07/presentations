@@ -55,7 +55,7 @@ class PresentationController extends Controller
                 'prevUrl' => $presentations->previousPageUrl(),
                 'nextUrl' => $presentations->nextPageUrl(),
             ],
-            'credits' => $request->user()->credits,
+            'credits' => $request->user()->balance(),
             'trialAvailable' => ! $request->user()->trial_used,
             // Акция «Мы обновились» для давних пользователей: первый
             // показ включает скидку и запускает её срок
@@ -75,7 +75,7 @@ class PresentationController extends Controller
         return Inertia::render('presentations/Create', [
             'maxSource' => StorePresentationRequest::MAX_SOURCE,
             'entryPrice' => Discount::entryPrice($request->user()),
-            'credits' => $request->user()->credits,
+            'credits' => $request->user()->balance(),
             'trialAvailable' => ! $request->user()->trial_used,
             'themes' => Looks::themes(),
             'palettes' => Looks::palettes(),
@@ -97,7 +97,7 @@ class PresentationController extends Controller
         }
 
         // Платить будет пробная — в бесплатной версии до 8 слайдов
-        if ($request->user()->credits < 1 && $request->integer('slide_count') > self::FREE_MAX_SLIDES) {
+        if ($request->user()->balance() < 1 && $request->integer('slide_count') > self::FREE_MAX_SLIDES) {
             return back()->withErrors([
                 'slide_count' => 'В бесплатной версии — до '.self::FREE_MAX_SLIDES.' слайдов. Больше — в платных тарифах.',
             ])->withInput();
@@ -131,7 +131,7 @@ class PresentationController extends Controller
             'presentation' => $this->detail($presentation),
             'themes' => Looks::themes(),
             'palettes' => Looks::palettes(),
-            'credits' => $request->user()->credits,
+            'credits' => $request->user()->balance(),
             'trialAvailable' => ! $request->user()->trial_used,
             // Для подсказки на закрытых кнопках: «Открыть за 199 ₽»
             'entryPrice' => Discount::entryPrice($request->user()),
@@ -192,7 +192,7 @@ class PresentationController extends Controller
                 'generation_finished_at' => null,
                 // За купленную генерацию — сразу полная версия. По пробной —
                 // бесплатная, и в ней не больше 8 слайдов
-                'unlocked_at' => $spent === 'credit' ? now() : null,
+                'unlocked_at' => in_array($spent, ['credit', 'plan'], true) ? now() : null,
                 'paid_with' => $spent,
                 'slide_count' => $spent === 'trial'
                     ? min($locked->slide_count, self::FREE_MAX_SLIDES)
@@ -276,7 +276,7 @@ class PresentationController extends Controller
                     'generation_started_at' => now(),
                     'generation_finished_at' => null,
                     'paid_with' => $spent,
-                    'unlocked_at' => $spent === 'credit' ? ($locked->unlocked_at ?? now()) : $locked->unlocked_at,
+                    'unlocked_at' => in_array($spent, ['credit', 'plan'], true) ? ($locked->unlocked_at ?? now()) : $locked->unlocked_at,
                 ] : []),
             ]);
 

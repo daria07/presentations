@@ -97,7 +97,7 @@ class MetricsController extends Controller
                     (int) $u->getAttribute('payments_count'),
                     number_format((int) $u->getAttribute('paid_total') / 100, 0, '.', ''),
                     $u->getAttribute('first_paid_at') ? Date::parse($u->getAttribute('first_paid_at'))->timezone($tz)->format('Y-m-d H:i') : '',
-                    $u->credits,
+                    $u->balance(),
                     $u->promo_variant,
                     $u->promo_shown_at?->timezone($tz)->format('Y-m-d H:i'),
                     $u->promo_clicked_at?->timezone($tz)->format('Y-m-d H:i'),
@@ -238,7 +238,7 @@ class MetricsController extends Controller
                 'presentations',
                 // Пробные, которые так и не открыли, и сделанные за купленные генерации
                 'presentations as trial_presentations_count' => fn ($q) => $q->where('paid_with', 'trial'),
-                'presentations as paid_presentations_count' => fn ($q) => $q->whereIn('paid_with', ['credit', 'unlocked']),
+                'presentations as paid_presentations_count' => fn ($q) => $q->whereIn('paid_with', ['credit', 'plan', 'unlocked']),
                 'presentations as edited_presentations_count' => fn ($q) => $q->where('edits_count', '>', 0),
             ])
             ->withSum('presentations as edits_total', 'edits_count')
@@ -303,7 +303,7 @@ class MetricsController extends Controller
                 'lastSeen' => $u->getAttribute('last_seen')
                     ? Date::parse($u->getAttribute('last_seen'))->toIso8601String()
                     : null,
-                'credits' => $u->credits,
+                'credits' => $u->balance(),
             ]);
 
         return [

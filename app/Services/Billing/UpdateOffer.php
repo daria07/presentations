@@ -61,6 +61,11 @@ final class UpdateOffer
      */
     public static function forUser(User $user): ?array
     {
+        // Все скидки выключены — Discount::enabled
+        if (! Discount::enabled()) {
+            return null;
+        }
+
         if ($user->update_offer_at === null && self::eligible($user) && ! self::ended()) {
             $user->forceFill([
                 'update_offer_at' => now(),

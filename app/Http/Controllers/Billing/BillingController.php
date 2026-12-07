@@ -48,6 +48,10 @@ class BillingController extends Controller
                     'perCredit' => $rubles((int) round($amount / $p->credits)),
                     'note' => $p->note,
                     'popular' => $p->popular,
+                    // Месячный — большой карточкой, разовый — ссылкой под ними
+                    'monthly' => $p->monthly,
+                    'features' => $p->features,
+                    'description' => $p->description,
                 ];
             }),
             'discount' => $current !== null
@@ -56,8 +60,23 @@ class BillingController extends Controller
                     'until' => $current['until']->toIso8601String(),
                 ]
                 : null,
-            'credits' => $user->credits,
+            'credits' => $user->balance(),
             'trialAvailable' => ! $user->trial_used,
+            // Действующий месячный тариф: сколько осталось и до какого числа
+            'plan' => $user->planActive()
+                ? [
+                    'key' => $user->plan,
+                    'title' => config("billing.packages.{$user->plan}.title", $user->plan),
+                    'until' => $user->plan_until?->toIso8601String(),
+                    'left' => $user->planCredits(),
+                    // Автопродление: включено ли, с какой карты, можно ли включить
+                    'autoRenew' => $user->renewsAutomatically(),
+                    'card' => $user->payment_method_title,
+                    'canRenew' => filled($user->payment_method_id) && Billing::recurring(),
+                ]
+                : null,
+            // Подписки продлеваются сами — от этого зависят тексты на карточках
+            'recurring' => Billing::recurring(),
             'unlockFor' => $for
                 ? [
                     'id' => $for->id,
@@ -103,6 +122,32 @@ class BillingController extends Controller
         Discount::claim($request->user());
 
         return to_route('billing.index');
+    }
+
+    /**
+     * Включить или отключить автопродление. Отключение — сразу и без
+     * вопросов: подписка доживает оплаченный месяц, дальше не списываем.
+     */
+    public function autoRenew(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $enable = $request->boolean('enabled');
+
+        if ($enable && (blank($user->payment_method_id) || ! Billing::recurring())) {
+            return back()->with('toast', [
+                'type' => 'info',
+                'message' => 'Чтобы включить автопродление, оплатите подписку — карта сохранится при оплате.',
+            ]);
+        }
+
+        $user->forceFill(['auto_renew' => $enable, 'renew_attempts' => 0])->save();
+
+        return back()->with('toast', [
+            'type' => 'success',
+            'message' => $enable
+                ? 'Автопродление включено.'
+                : 'Автопродление отключено. Подписка действует до конца оплаченного месяца.',
+        ]);
     }
 
     /**
@@ -214,7 +259,14 @@ class BillingController extends Controller
 
         $paid = $request->boolean('paid');
 
-        Billing::make()->settle($payment->provider_payment_id, $paid);
+        // Песочница «сохраняет карту», если её об этом просили
+        Billing::make()->settle(
+            $payment->provider_payment_id,
+            $paid,
+            method: ! empty($payment->payload['save_method'])
+                ? ['id' => 'fake-pm-'.$payment->user_id, 'saved' => true, 'title' => 'Карта *4242']
+                : null,
+        );
 
         $unlock = $payment->payload['unlock'] ?? null;
 

@@ -17,6 +17,8 @@ beforeEach(function () {
     $this->withoutVite();
     config([
         'billing.provider' => 'fake',
+        // Скидки сейчас выключены; механизм проверяем включённым
+        'billing.discounts_enabled' => true,
         'billing.discount' => ['percent' => 30, 'hours' => 48],
         'admin.emails' => ['boss@example.com'],
     ]);
@@ -80,10 +82,10 @@ test('клик запускает скидку на 48 часов и ведёт 
         ->get(route('billing.index'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('discount.percent', 30)
-            // «Профи»: 590 ₽ → 413 ₽, старая цена зачёркнута
-            ->where('packages.2.key', 'ten')
-            ->where('packages.2.amount', '413')
-            ->where('packages.2.oldAmount', '590'));
+            // «Профессиональный»: 999 ₽ → 699 ₽, старая цена зачёркнута
+            ->where('packages.2.key', 'pro')
+            ->where('packages.2.amount', '699')
+            ->where('packages.2.oldAmount', '999'));
 });
 
 test('повторный клик не продлевает скидку', function () {
@@ -110,22 +112,22 @@ test('оплата со скидкой: цена считается на сер�
     $user = outOfCredits();
     $this->actingAs($user)->post(route('billing.discount'));
 
-    Billing::make()->start($user->refresh(), Package::find('ten'), '/');
+    Billing::make()->start($user->refresh(), Package::find('pro'), '/');
     $payment = Payment::latest('id')->first();
 
-    expect($payment->amount)->toBe(41300)
+    expect($payment->amount)->toBe(69900)
         ->and($payment->discount_percent)->toBe(30);
 
     Billing::make()->settle($payment->provider_payment_id, true);
 
     $user->refresh();
-    expect($user->credits)->toBe(10)
+    expect($user->balance())->toBe(40)
         ->and($user->discount_used_at)->not->toBeNull()
         ->and(Discount::active($user))->toBeFalse();
 
     // Следующая покупка — по обычной цене
-    Billing::make()->start($user, Package::find('ten'), '/');
-    expect(Payment::latest('id')->first()->amount)->toBe(59000);
+    Billing::make()->start($user, Package::find('pro'), '/');
+    expect(Payment::latest('id')->first()->amount)->toBe(99900);
 });
 
 test('после 48 часов скидка гаснет, и кнопка больше не предлагается', function () {
@@ -135,9 +137,9 @@ test('после 48 часов скидка гаснет, и кнопка бол
     $this->travel(49)->hours();
     $user->refresh();
 
-    Billing::make()->start($user, Package::find('ten'), '/');
+    Billing::make()->start($user, Package::find('pro'), '/');
 
-    expect(Payment::latest('id')->first()->amount)->toBe(59000)
+    expect(Payment::latest('id')->first()->amount)->toBe(99900)
         ->and(promoOnList($user))->toBeNull();
 });
 
@@ -151,7 +153,7 @@ test('админка считает показы, клики и оплаты п�
     $groupA = $users->map->refresh()->where('promo_variant', 'a')->values();
     $groupA->each(fn (User $u) => $this->actingAs($u)->post(route('billing.discount')));
 
-    Billing::make()->start($groupA[0]->refresh(), Package::find('three'), '/');
+    Billing::make()->start($groupA[0]->refresh(), Package::find('standard'), '/');
     Billing::make()->settle(Payment::latest('id')->first()->provider_payment_id, true);
 
     $this->actingAs($admin)
@@ -161,7 +163,7 @@ test('админка считает показы, клики и оплаты п�
             ->where('promo.variants.0.shown', 2)
             ->where('promo.variants.0.clicked', 2)
             ->where('promo.variants.0.buyers', 1)
-            ->where('promo.variants.0.revenue', 17400) // «Оптимальный» 249 ₽ со скидкой 30%
+            ->where('promo.variants.0.revenue', 34900) // «Стандарт» 499 ₽ со скидкой 30%
             ->where('promo.variants.1.key', 'b')
             ->where('promo.variants.1.shown', 2)
             ->where('promo.variants.1.clicked', 0));
@@ -171,4 +173,17 @@ test('цена со скидкой округляется вниз до рубл
     expect(Discount::apply(59900))->toBe(41900)
         ->and(Discount::apply(19900))->toBe(13900)
         ->and(Discount::apply(149900))->toBe(104900);
+});
+
+test('по умолчанию скидки выключены: кнопки нет, оплата по полной цене', function () {
+    config(['billing.discounts_enabled' => false]);
+    $user = outOfCredits();
+
+    expect(promoOnList($user))->toBeNull();
+
+    $this->actingAs($user)->post(route('billing.discount'));
+    Billing::make()->start($user->refresh(), Package::find('standard'), '/');
+
+    expect($user->discount_until)->toBeNull()
+        ->and(Payment::latest('id')->first()->amount)->toBe(49900);
 });

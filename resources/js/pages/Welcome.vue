@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ArrowRight,
     BookOpen,
+    CalendarDays,
     Check,
     Image,
     Mic,
@@ -50,6 +51,9 @@ type Package = {
     perCredit: string;
     note: string;
     popular: boolean;
+    monthly: boolean;
+    features: string[];
+    description: string;
 };
 
 const props = defineProps<{
@@ -58,6 +62,8 @@ const props = defineProps<{
     packages: Package[];
     /** Сколько слайдов в пробной версии */
     freeSlides: number;
+    /* Подписки продлеваются сами */
+    recurring: boolean;
 }>();
 
 /* ── Поле на первом экране: тема или текст → пробная без регистрации ── */
@@ -78,6 +84,15 @@ function tryIt() {
         { text: draft.value.trim() },
         { onFinish: () => (sending.value = false) },
     );
+}
+
+/* Месячные тарифы — карточками, разовая покупка — ссылкой под ними */
+const monthly = computed(() => props.packages.filter((p) => p.monthly));
+const oneOff = computed(() => props.packages.find((p) => !p.monthly));
+
+/* «Купить 1 презентацию», «3 презентации», «10 презентаций» */
+function buyWord(n: number): string {
+    return presentationsWord(n).replace(/я$/, 'ю');
 }
 
 /* «1 презентация», «3 презентации», «10 презентаций» */
@@ -774,42 +789,13 @@ const audiences = [
                 <div class="mb-10 max-w-[56ch]">
                     <h2 class="text-2xl font-bold md:text-3xl">Тарифы</h2>
                     <p class="text-muted-foreground mt-3 leading-relaxed">
-                        Начните с бесплатной пробной презентации. Понравится —
-                        откройте её полную версию за одну генерацию или сделайте
-                        новую.
+                        Выберите тариф на месяц или купите одну презентацию.
                     </p>
                 </div>
 
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <!-- Пробная — первой: с неё начинает каждый -->
+                <div class="grid max-w-3xl gap-4 sm:grid-cols-2">
                     <div
-                        class="border-rule flex flex-col rounded-xl border p-6"
-                    >
-                        <p class="font-bold">Пробная</p>
-                        <p class="mt-3 text-3xl font-extrabold">0 ₽</p>
-                        <p class="text-muted-foreground mt-1 text-sm">
-                            одна презентация
-                        </p>
-                        <ul
-                            class="text-muted-foreground mt-5 space-y-2 text-sm"
-                        >
-                            <li class="flex gap-2">
-                                <Check class="mt-0.5 size-4 flex-none" />
-                                до {{ freeSlides }} слайдов
-                            </li>
-                            <li class="flex gap-2">
-                                <Check class="mt-0.5 size-4 flex-none" />
-                                просмотр на сайте с водяным знаком
-                            </li>
-                            <li class="flex gap-2">
-                                <Check class="mt-0.5 size-4 flex-none" />
-                                правка структуры
-                            </li>
-                        </ul>
-                    </div>
-
-                    <div
-                        v-for="pack in packages"
+                        v-for="pack in monthly"
                         :key="pack.key"
                         class="flex flex-col rounded-xl border p-6"
                         :class="
@@ -824,38 +810,41 @@ const audiences = [
                                 v-if="pack.popular"
                                 class="bg-brand rounded-full px-2 py-0.5 text-[11px] font-medium text-white"
                             >
-                                Вдвое выгоднее
+                                Самый выгодный
                             </span>
                         </div>
+                        <p
+                            v-if="pack.description"
+                            class="text-muted-foreground mt-1 text-sm leading-snug"
+                        >
+                            {{ pack.description }}
+                        </p>
+                        <!-- Видно сразу: подписка на месяц, а не разовая покупка -->
+                        <p
+                            class="text-brand mt-1.5 flex items-center gap-1.5 text-sm font-semibold"
+                        >
+                            <CalendarDays class="size-4" />
+                            Подписка на месяц
+                        </p>
                         <p class="mt-3 text-3xl font-extrabold tabular-nums">
                             {{ pack.amount }} ₽
-                        </p>
-                        <p class="text-muted-foreground mt-1 text-sm">
-                            {{ pack.credits }}
-                            {{ presentationsWord(pack.credits)
-                            }}<template v-if="pack.credits > 1">
-                                · {{ pack.perCredit }} ₽ за штуку</template
+                            <span
+                                class="text-muted-foreground text-base font-semibold"
+                                >/ месяц</span
                             >
                         </p>
                         <ul
                             class="text-muted-foreground mt-5 space-y-2 text-sm"
                         >
-                            <li class="flex gap-2">
+                            <!-- Первая строка — сколько презентаций: главное в тарифе -->
+                            <li
+                                v-for="(feature, i) in pack.features"
+                                :key="feature"
+                                class="flex gap-2"
+                                :class="i === 0 ? 'text-base font-bold' : ''"
+                            >
                                 <Check class="mt-0.5 size-4 flex-none" />
-                                слайды с картинками
-                            </li>
-                            <li class="flex gap-2">
-                                <Check class="mt-0.5 size-4 flex-none" />
-                                презентации до 15 слайдов
-                            </li>
-                            <li class="flex gap-2">
-                                <Check class="mt-0.5 size-4 flex-none" />
-                                без водяного знака, PDF, ссылка и показ на весь
-                                экран
-                            </li>
-                            <li class="flex gap-2">
-                                <Check class="mt-0.5 size-4 flex-none" />
-                                речь докладчика
+                                {{ feature }}
                             </li>
                         </ul>
                         <p
@@ -863,9 +852,26 @@ const audiences = [
                             class="text-muted-foreground mt-auto pt-5 text-xs"
                         >
                             {{ pack.note }}
+                            {{
+                                recurring
+                                    ? 'Продлевается автоматически, отключить можно в любой момент.'
+                                    : 'Без автопродления.'
+                            }}
                         </p>
                     </div>
                 </div>
+
+                <!-- Разовая покупка — небольшой ссылкой под тарифами -->
+                <p v-if="oneOff" class="text-muted-foreground mt-6 text-[15px]">
+                    {{ oneOff.note }}
+                    <Link
+                        :href="register()"
+                        class="text-brand font-semibold underline-offset-2 hover:underline"
+                    >
+                        Купить {{ oneOff.credits }}
+                        {{ buyWord(oneOff.credits) }} за {{ oneOff.amount }} ₽
+                    </Link>
+                </p>
             </div>
         </section>
 

@@ -148,7 +148,7 @@ class SupportController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'credits' => $user->credits,
+                'credits' => $user->balance(),
                 'presentations' => $user->presentations()->count(),
                 'payments' => (clone $paid)->count(),
                 'paidTotal' => (int) (clone $paid)->sum('amount'),

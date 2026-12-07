@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\Billing\Package;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -25,6 +26,15 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $password
  * @property int $credits
  * @property bool $trial_used
+ * @property string|null $plan
+ * @property Carbon|null $plan_until
+ * @property int $plan_credits
+ * @property bool $auto_renew
+ * @property string|null $payment_method_id
+ * @property string|null $payment_method_title
+ * @property Carbon|null $renew_reminded_at
+ * @property int $renew_attempts
+ * @property Carbon|null $renew_attempted_at
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -68,6 +78,10 @@ class User extends Authenticatable implements PasskeyUser
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'trial_used' => 'boolean',
+            'plan_until' => 'datetime',
+            'auto_renew' => 'boolean',
+            'renew_reminded_at' => 'datetime',
+            'renew_attempted_at' => 'datetime',
             'is_guest' => 'boolean',
             'promo_shown_at' => 'datetime',
             'promo_clicked_at' => 'datetime',
@@ -147,14 +161,69 @@ class User extends Authenticatable implements PasskeyUser
 
     public function hasCredits(): bool
     {
-        return $this->credits > 0 || ! $this->trial_used;
+        return $this->balance() > 0 || ! $this->trial_used;
+    }
+
+    /** Месячный тариф оплачен и его 30 дней ещё не прошли */
+    public function planActive(): bool
+    {
+        return $this->plan !== null && $this->plan_until !== null && $this->plan_until->isFuture();
+    }
+
+    /** Генерации тарифа: после конца месяца — ноль, они не переносятся */
+    public function planCredits(): int
+    {
+        return $this->planActive() ? (int) $this->plan_credits : 0;
+    }
+
+    /** Сколько генераций можно потратить сейчас: тарифные + разовые */
+    public function balance(): int
+    {
+        return $this->planCredits() + (int) $this->credits;
+    }
+
+    /**
+     * Оплачен месячный тариф.
+     *
+     * Тариф идёт — добавляем месяц к его концу и генерации к остатку:
+     * человек оплатил следующий месяц заранее. Кончился — новый месяц
+     * с сегодняшнего дня, остаток прошлого не переносится. Оплачены оба
+     * тарифа — действует последний оплаченный.
+     */
+    public function grantPlan(Package $package, bool $renewal = false): void
+    {
+        DB::transaction(function () use ($package, $renewal) {
+            $locked = static::query()->whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+
+            $active = $locked->planActive();
+
+            $locked->forceFill([
+                'plan' => $package->key,
+                'plan_until' => ($active ? $locked->plan_until : now())->copy()->addDays(Package::DAYS),
+                // Автопродление — это новый месяц: остаток прошлого не
+                // переносится. Ручная оплата раньше срока — доплата вперёд
+                'plan_credits' => ($active && ! $renewal ? (int) $locked->plan_credits : 0) + $package->credits,
+                'renew_attempts' => 0,
+                'renew_attempted_at' => null,
+                'renew_reminded_at' => null,
+            ])->save();
+        });
+
+        $this->refresh();
+    }
+
+    /** Подписка продлится сама: включено и есть сохранённая карта */
+    public function renewsAutomatically(): bool
+    {
+        return $this->auto_renew && filled($this->payment_method_id) && $this->plan !== null;
     }
 
     /**
      * Списывает одну генерацию: сначала купленную, а когда их нет — пробную.
      *
-     * Возвращает, чем именно заплатили: 'trial' — пробной генерацией,
-     * 'credit' — кредитом с баланса, null — платить было нечем.
+     * Возвращает, чем именно заплатили: 'plan' — генерацией месячного
+     * тарифа (они сгорают, поэтому первыми), 'credit' — разовой,
+     * 'trial' — пробной, null — платить было нечем.
      * Это важно знать для возврата: пробная генерация не стоила денег,
      * и возвращать за неё кредит нельзя.
      *
@@ -174,7 +243,14 @@ class User extends Authenticatable implements PasskeyUser
                 return null;
             }
 
-            // Сначала купленные: за них человек заплатил и ждёт полную
+            // Сначала тарифные: они сгорят в конце месяца, разовые — нет
+            if ($locked->planCredits() > 0) {
+                $locked->decrement('plan_credits');
+
+                return 'plan';
+            }
+
+            // Потом купленные разовые: за них человек заплатил и ждёт полную
             // версию. Пробная даёт бесплатную, с водяным знаком, —
             // тратить её раньше купленной значило бы обмануть ожидания
             if ($locked->credits > 0) {
@@ -215,6 +291,7 @@ class User extends Authenticatable implements PasskeyUser
         match ($spent) {
             'trial' => $this->forceFill(['trial_used' => false])->save(),
             'credit' => $this->increment('credits'),
+            'plan' => $this->increment('plan_credits'),
             default => null,
         };
     }

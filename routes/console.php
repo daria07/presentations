@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 
 // Гости, которые так и не зарегистрировались, — раз в сутки ночью
 Schedule::command('guests:prune')->dailyAt('04:20');
+
+// Автопродление подписок: письмо за сутки, списание за час до конца месяца
+Schedule::command('subscriptions:renew')->hourly()->withoutOverlapping();

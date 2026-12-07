@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Billing\Billing;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,11 +25,13 @@ class LegalController extends Controller
     {
         return Inertia::render('legal/Offer', [
             'legal' => config('legal'),
+            'recurring' => Billing::recurring(),
             'packages' => collect(config('billing.packages'))
                 ->reject(fn (array $pack) => $pack['test'] ?? false)
                 ->map(fn (array $pack) => [
                     'title' => $pack['title'],
                     'credits' => $pack['credits'],
+                    'monthly' => (bool) ($pack['monthly'] ?? false),
                     'price' => number_format($pack['amount'] / 100, 0, ',', ' ').' ₽',
                 ])
                 ->values(),
@@ -53,6 +56,7 @@ class LegalController extends Controller
     {
         return Inertia::render('legal/Pricing', [
             'legal' => config('legal'),
+            'recurring' => Billing::recurring(),
             'packages' => collect(config('billing.packages'))
                 ->reject(fn (array $pack) => $pack['test'] ?? false)
                 ->map(fn (array $pack, string $key) => [
@@ -61,6 +65,8 @@ class LegalController extends Controller
                     'credits' => $pack['credits'],
                     'note' => $pack['note'],
                     'popular' => $pack['popular'] ?? false,
+                    'monthly' => (bool) ($pack['monthly'] ?? false),
+                    'description' => (string) ($pack['description'] ?? ''),
                     'price' => number_format($pack['amount'] / 100, 0, ',', ' '),
                     'perCredit' => number_format(
                         $pack['amount'] / 100 / $pack['credits'], 0, ',', ' ',

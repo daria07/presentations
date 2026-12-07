@@ -1,17 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import {
-    Check,
-    Clock,
-    CircleDollarSign,
-    Download,
-    Image as ImageIcon,
-    Info,
-    Layers,
-    Presentation,
-    ReceiptText,
-} from '@lucide/vue';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { CalendarDays, Check, Clock, Info, ReceiptText } from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import DeckViewer from '@/components/DeckViewer.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { goal } from '@/lib/metrika';
@@ -35,6 +25,9 @@ type Package = {
     perCredit: string;
     note: string;
     popular: boolean;
+    monthly: boolean;
+    features: string[];
+    description: string;
 };
 
 type Payment = {
@@ -53,6 +46,17 @@ const props = defineProps<{
     discount: { percent: number; until: string } | null;
     credits: number;
     trialAvailable: boolean;
+    plan: {
+        key: string;
+        title: string;
+        until: string | null;
+        left: number;
+        autoRenew: boolean;
+        card: string | null;
+        canRenew: boolean;
+    } | null;
+    /* Подписки продлеваются сами (автоплатежи включены) */
+    recurring: boolean;
     history: Payment[];
     /** Пробная презентация, ради которой пришли: откроется после оплаты */
     unlockFor: {
@@ -73,6 +77,23 @@ defineOptions({
 });
 
 const sending = ref<string | null>(null);
+
+/* Автопродление: отключается сразу, без уговоров */
+const toggling = ref(false);
+
+function setAutoRenew(enabled: boolean) {
+    toggling.value = true;
+    router.post(
+        '/billing/auto-renew',
+        { enabled },
+        { preserveScroll: true, onFinish: () => (toggling.value = false) },
+    );
+}
+
+/* Два месячных тарифа — большими карточками рядом, разовая покупка —
+   ссылкой под ними: «Не нужна подписка? Купить 1 презентацию за 199 ₽» */
+const monthly = computed(() => props.packages.filter((p) => p.monthly));
+const oneOff = computed(() => props.packages.filter((p) => !p.monthly));
 
 /*
    Цель Метрики «оплачен пакет».
@@ -212,6 +233,10 @@ function formatDate(iso: string | null): string {
                     <strong class="text-foreground font-bold tabular-nums">
                         {{ credits }}
                     </strong>
+                    <template v-if="plan">
+                        · тариф «{{ plan.title }}» до
+                        {{ formatDate(plan.until) }}
+                    </template>
                 </template>
             </template>
 
@@ -225,6 +250,48 @@ function formatDate(iso: string | null): string {
                 </a>
             </template>
         </PageHeader>
+
+        <!-- Подписка: до какого числа, сколько осталось, автопродление -->
+        <div
+            v-if="plan"
+            class="border-rule bg-panel mb-6 flex max-w-[1060px] flex-col gap-3 rounded-[13px] border px-[18px] py-4 sm:flex-row sm:items-center"
+        >
+            <div class="flex-1 text-[15px] leading-relaxed">
+                <p class="font-semibold">
+                    Подписка «{{ plan.title }}» — осталось {{ plan.left }}
+                    {{ generationsWord(plan.left) }} до
+                    {{ formatDate(plan.until) }}
+                </p>
+                <p class="text-muted-foreground text-sm">
+                    <template v-if="plan.autoRenew">
+                        Продлится автоматически {{ formatDate(plan.until) }} —
+                        спишем с {{ plan.card }}. За день пришлём письмо.
+                    </template>
+                    <template v-else>
+                        Автопродление отключено: после
+                        {{ formatDate(plan.until) }} подписка закончится.
+                    </template>
+                </p>
+            </div>
+            <button
+                v-if="plan.autoRenew"
+                type="button"
+                class="border-input hover:border-action hover:text-action cursor-pointer rounded-[11px] border px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-60"
+                :disabled="toggling"
+                @click="setAutoRenew(false)"
+            >
+                Отключить автопродление
+            </button>
+            <button
+                v-else-if="plan.canRenew"
+                type="button"
+                class="border-input hover:border-action hover:text-action cursor-pointer rounded-[11px] border px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-60"
+                :disabled="toggling"
+                @click="setAutoRenew(true)"
+            >
+                Включить автопродление
+            </button>
+        </div>
 
         <!-- Пришли с готовой пробной: над тарифами — она сама. Оплата
              продолжает ту же презентацию, а не продаёт «генерации» -->
@@ -268,9 +335,9 @@ function formatDate(iso: string | null): string {
         <!-- Размеры из макета: скругление 15, поля 26/28/24, промежуток 20.
              Ходовой тариф отличается белой подложкой, синей рамкой и тенью:
              это единственное место на странице, где акцент уместен -->
-        <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="grid max-w-[1060px] gap-5 sm:grid-cols-2">
             <div
-                v-for="pack in packages"
+                v-for="pack in monthly"
                 :key="pack.key"
                 class="hover:border-action flex flex-col rounded-[15px] border px-7 pt-[26px] pb-6 transition-colors"
                 :class="
@@ -289,18 +356,39 @@ function formatDate(iso: string | null): string {
                         v-if="pack.popular"
                         class="bg-action-soft text-action-ink rounded-full px-2.5 py-1 text-[12.5px] font-bold"
                     >
-                        Вдвое выгоднее
+                        Самый выгодный
+                    </span>
+                    <span
+                        v-if="plan?.key === pack.key"
+                        class="border-rule text-muted-foreground rounded-full border px-2.5 py-0.5 text-[12.5px] font-semibold"
+                    >
+                        Ваш тариф
                     </span>
                 </div>
 
-                <p class="mt-[18px] flex flex-wrap items-baseline gap-[7px]">
+                <p
+                    v-if="pack.description"
+                    class="text-muted-foreground mt-1.5 text-[14.5px] leading-snug"
+                >
+                    {{ pack.description }}
+                </p>
+
+                <!-- Сразу под названием: это подписка на месяц, а не разовая покупка -->
+                <p
+                    class="text-action-ink mt-2 flex items-center gap-1.5 text-sm font-semibold"
+                >
+                    <CalendarDays class="size-4" />
+                    Подписка на месяц
+                </p>
+
+                <p class="mt-[14px] flex flex-wrap items-baseline gap-[7px]">
                     <span
                         class="text-[44px] leading-none font-bold tracking-[-0.03em] tabular-nums"
                     >
                         {{ pack.amount }}
                     </span>
                     <span class="text-muted-foreground text-xl font-semibold"
-                        >₽</span
+                        >₽ / месяц</span
                     >
                     <s
                         v-if="pack.oldAmount"
@@ -313,49 +401,27 @@ function formatDate(iso: string | null): string {
                 <div class="bg-rule mt-5 mb-4 h-px" />
 
                 <ul class="flex flex-col gap-2.5 text-[15.5px]">
-                    <!-- Главное в тарифе — сколько презентаций: крупнее остальных пунктов -->
                     <li
-                        class="flex items-center gap-[9px] text-lg font-semibold"
+                        v-for="(feature, i) in pack.features"
+                        :key="feature"
+                        class="flex items-center gap-[9px]"
+                        :class="i === 0 ? 'text-xl font-bold' : ''"
                     >
-                        <Presentation
-                            class="text-action size-[20px] flex-none"
-                        />
-                        <span>
-                            <strong class="font-bold">{{
-                                pack.credits
-                            }}</strong>
-                            {{ presentationsWord(pack.credits) }}
-                        </span>
-                    </li>
-                    <li class="flex items-center gap-[9px]">
-                        <CircleDollarSign
-                            class="text-action size-[17px] flex-none"
-                        />
-                        <span>{{ pack.perCredit }} ₽ за презентацию</span>
-                    </li>
-                    <li class="flex items-center gap-[9px]">
-                        <ImageIcon class="text-action size-[17px] flex-none" />
-                        <span>Слайды с картинками</span>
-                    </li>
-                    <li class="flex items-center gap-[9px]">
-                        <Layers class="text-action size-[17px] flex-none" />
-                        <span>Презентации до 15 слайдов</span>
-                    </li>
-                    <li class="flex items-center gap-[9px]">
-                        <Download class="text-action size-[17px] flex-none" />
-                        <span>PDF и редактирование</span>
+                        <Check class="text-action size-[17px] flex-none" />
+                        <span>{{ feature }}</span>
                     </li>
                 </ul>
 
+                <!-- Условия — прямо на карточке: никаких сюрпризов -->
                 <p
-                    class="text-muted-foreground mt-[18px] min-h-10 flex-1 text-[14.5px] leading-[1.4]"
+                    class="text-muted-foreground mt-[18px] flex-1 text-[14px] leading-[1.45]"
                 >
                     {{ pack.note }}
                 </p>
 
                 <button
                     type="button"
-                    class="mt-1.5 cursor-pointer rounded-[11px] border p-3.5 text-center text-base font-semibold transition-colors disabled:cursor-default disabled:opacity-60"
+                    class="mt-4 cursor-pointer rounded-[11px] border p-3.5 text-center text-base font-semibold transition-colors disabled:cursor-default disabled:opacity-60"
                     :class="
                         pack.popular
                             ? 'bg-foreground text-background hover:bg-action border-transparent shadow-[0_6px_16px_rgba(21,22,26,.2)]'
@@ -364,10 +430,44 @@ function formatDate(iso: string | null): string {
                     :disabled="sending !== null"
                     @click="buy(pack.key)"
                 >
-                    {{ sending === pack.key ? 'Переходим…' : 'Купить' }}
+                    {{
+                        sending === pack.key
+                            ? 'Переходим…'
+                            : plan?.key === pack.key
+                              ? 'Продлить на месяц'
+                              : 'Оформить подписку'
+                    }}
                 </button>
+                <p class="text-muted-foreground mt-2 text-center text-xs">
+                    {{
+                        recurring
+                            ? 'Продлевается автоматически каждый месяц. Отключить можно в любой момент'
+                            : 'Оплата за один месяц, без автопродления — продлеваете сами'
+                    }}
+                </p>
             </div>
         </div>
+
+        <!-- Разовая покупка — скромной ссылкой под тарифами -->
+        <p
+            v-for="pack in oneOff"
+            :key="pack.key"
+            class="text-muted-foreground mt-5 text-[15px]"
+        >
+            {{ pack.note }}
+            <button
+                type="button"
+                class="text-action cursor-pointer font-semibold underline-offset-2 hover:underline disabled:opacity-60"
+                :disabled="sending !== null"
+                @click="buy(pack.key)"
+            >
+                {{
+                    sending === pack.key
+                        ? 'переходим…'
+                        : `Купить ${pack.credits} ${presentationsWord(pack.credits).replace(/я$/, 'ю')} за ${pack.amount} ₽`
+                }}
+            </button>
+        </p>
 
         <!-- Две сноски в ряд, как в макете: до 1060px, дальше не тянутся —
              строка в 14.5px шире этого читается тяжело -->
@@ -377,8 +477,9 @@ function formatDate(iso: string | null): string {
             >
                 <Clock class="text-action mt-0.5 size-[18px] flex-none" />
                 <span>
-                    Генерации не сгорают. Если презентация не собралась по нашей
-                    вине, списанная генерация возвращается автоматически.
+                    Генерации подписки действуют месяц и не переносятся на
+                    следующий, разовые не сгорают. Если презентация не собралась
+                    по нашей вине, генерация возвращается автоматически.
                 </span>
             </p>
 

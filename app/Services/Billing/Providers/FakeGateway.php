@@ -13,9 +13,24 @@ use App\Services\Billing\PaymentGateway;
  */
 class FakeGateway implements PaymentGateway
 {
-    public function checkout(Payment $payment, string $returnUrl): string
+    public function checkout(Payment $payment, string $returnUrl, bool $saveMethod = false): string
     {
+        // Песочница «сохраняет карту», если попросили: так проверяется
+        // автопродление без настоящего провайдера
+        if ($saveMethod) {
+            $payment->update(['payload' => [...($payment->payload ?? []), 'save_method' => true]]);
+        }
+
         return route('billing.sandbox', $payment);
+    }
+
+    /** Песочница: карта «fake-declined» отказывает, остальные платят */
+    public function charge(Payment $payment, string $methodId): array
+    {
+        return [
+            'id' => 'fake-'.$payment->id,
+            'status' => $methodId === 'fake-declined' ? 'canceled' : 'succeeded',
+        ];
     }
 
     public function parseWebhook(array $payload, array $headers): ?array
