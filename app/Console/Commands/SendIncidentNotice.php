@@ -111,7 +111,7 @@ class SendIncidentNotice extends Command
      */
     private function recipients(): Builder
     {
-        return User::query()
+        return User::query()->real()
             ->whereNull('news_unsubscribed_at')
             ->whereNotExists(fn ($q) => $q->selectRaw('1')
                 ->from('mail_sends')

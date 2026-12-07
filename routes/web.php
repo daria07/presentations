@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\VkIdController;
 use App\Http\Controllers\Billing\BillingController;
 use App\Http\Controllers\FeedbackController;
+use App\Http\Controllers\GuestTrialController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LegalController;
@@ -19,6 +20,14 @@ use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
+
+/*
+   «Попробовать бесплатно» без регистрации: заводит гостевой аккаунт и
+   ведёт к форме новой презентации. Подробности — GuestTrialController.
+*/
+Route::get('try', GuestTrialController::class)
+    ->middleware('throttle:10,1')
+    ->name('try');
 
 /*
    Лендинги под рекламу. Каждый — папка со статикой в public/l/<слug>,
@@ -76,7 +85,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // сразу попадает к своим презентациям.
     Route::redirect('dashboard', '/presentations')->name('dashboard');
 
-    Route::prefix('billing')->name('billing.')->group(function () {
+    // Гостю (пробует без регистрации) — сначала регистрация
+    Route::middleware('real')->prefix('billing')->name('billing.')->group(function () {
         Route::get('/', [BillingController::class, 'index'])->name('index');
         // Клик по кнопке скидки над списком презентаций
         Route::post('discount', [BillingController::class, 'discount'])
@@ -133,19 +143,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Чат с администратором: окошко опрашивает переписку, пока открыто
     Route::get('support', [SupportController::class, 'index'])
-        ->middleware('throttle:60,1')
+        ->middleware(['real', 'throttle:60,1'])
         ->name('support.index');
     Route::post('support', [SupportController::class, 'store'])
         // Спам в чат — это и письма администратору, хоть и не каждое
-        ->middleware('throttle:10,1')
+        ->middleware(['real', 'throttle:10,1'])
         ->name('support.store');
 
     // Отзыв о сервисе: форма в кабинете, письмо владельцу
-    Route::get('feedback', [FeedbackController::class, 'create'])->name('feedback');
+    Route::get('feedback', [FeedbackController::class, 'create'])->middleware('real')->name('feedback');
     Route::post('feedback', [FeedbackController::class, 'store'])
         // Письмо — действие с последствиями, и злоупотреблять им
         // незачем: трёх отзывов в минуту хватит любому
-        ->middleware('throttle:3,1')
+        ->middleware(['real', 'throttle:3,1'])
         ->name('feedback.store');
 
     Route::prefix('presentations')->name('presentations.')->group(function () {
@@ -171,7 +181,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         // Открыть полную версию бесплатной презентации
         Route::post('{presentation}/unlock', [PresentationController::class, 'unlock'])
-            ->middleware('throttle:10,1')
+            ->middleware(['real', 'throttle:10,1'])
             ->name('unlock');
 
         // Скрыть или вернуть слайд с источниками — тоже перепечатка
@@ -191,21 +201,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('throttle:120,1')
             ->name('status');
 
-        Route::get('{presentation}/edit', [PresentationController::class, 'edit'])->name('edit');
+        // Редактировать, скачать и речь — после регистрации
+        Route::get('{presentation}/edit', [PresentationController::class, 'edit'])->middleware('real')->name('edit');
         Route::put('{presentation}/outline', [PresentationController::class, 'updateOutline'])
-            ->middleware('throttle:60,1')
+            ->middleware(['real', 'throttle:60,1'])
             ->name('outline');
         // GET — сохранённая версия, POST — черновик из редактора
         Route::match(['get', 'post'], '{presentation}/preview', [PresentationController::class, 'preview'])
             ->middleware('throttle:240,1')
             ->name('preview');
 
-        Route::get('{presentation}/download', [PresentationController::class, 'download'])->name('download');
+        Route::get('{presentation}/download', [PresentationController::class, 'download'])->middleware('real')->name('download');
 
         // Печатается на лету: свой Chrome на каждый запрос, поэтому
         // ограничение строже, чем у готового файла
         Route::get('{presentation}/speech', [PresentationController::class, 'speech'])
-            ->middleware('throttle:20,1')
+            ->middleware(['real', 'throttle:20,1'])
             ->name('speech');
         Route::delete('{presentation}', [PresentationController::class, 'destroy'])->name('destroy');
     });

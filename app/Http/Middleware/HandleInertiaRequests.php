@@ -48,6 +48,8 @@ class HandleInertiaRequests extends Middleware
                 'trialUsed' => $request->user()?->trial_used,
                 // Ссылка на кабинет показывается только своим
                 'isAdmin' => (bool) $request->user()?->isAdmin(),
+                // Пробует без регистрации: вместо меню профиля — «Зарегистрироваться»
+                'isGuest' => (bool) $request->user()?->is_guest,
             ],
             // Цели Метрики от сервера: регистрация и подобное — App\Support\MetrikaGoal
             'goals' => fn () => $request->hasSession() ? (array) $request->session()->get(MetrikaGoal::SESSION, []) : [],

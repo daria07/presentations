@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
@@ -14,6 +15,9 @@ type Props = {
 withDefaults(defineProps<Props>(), {
     breadcrumbs: () => [],
 });
+
+/* Чат — для зарегистрированных: гостю писать в него рано */
+const page = usePage();
 </script>
 
 <template>
@@ -24,6 +28,6 @@ withDefaults(defineProps<Props>(), {
             <slot />
         </AppContent>
         <Toaster />
-        <SupportChat />
+        <SupportChat v-if="!page.props.auth?.isGuest" />
     </AppShell>
 </template>

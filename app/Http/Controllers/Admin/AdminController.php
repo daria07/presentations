@@ -285,7 +285,7 @@ class AdminController extends Controller
         $presentations = fn () => $this->within(Presentation::query(), $from, $to);
 
         return [
-            'users' => $this->within(User::query(), $from, $to)->count(),
+            'users' => $this->within(User::query()->real(), $from, $to)->count(),
             'presentations' => $presentations()->count(),
             'failed' => $presentations()->where('status', PresentationStatus::Failed)->count(),
             // Суммы в копейках, делим на фронте. Платёж относится к дню,
@@ -319,7 +319,7 @@ class AdminController extends Controller
     {
         $search = trim((string) $request->query('search', ''));
 
-        $users = User::query()
+        $users = User::query()->real()
             ->when($search !== '', function ($q) use ($search) {
                 $like = '%'.str_replace('%', '\%', mb_strtolower($search)).'%';
 
@@ -522,7 +522,7 @@ class AdminController extends Controller
      */
     private function daily(CarbonInterface $since): array
     {
-        $users = $this->countByDay(User::query(), $since);
+        $users = $this->countByDay(User::query()->real(), $since);
         $decks = $this->countByDay(Presentation::query(), $since);
 
         $days = [];

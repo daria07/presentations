@@ -14,6 +14,7 @@ import { computed, ref } from 'vue';
 import CookieNotice from '@/components/CookieNotice.vue';
 import SlideCard from '@/components/landing/SlideCard.vue';
 import Wordmark from '@/components/Wordmark.vue';
+import { goal } from '@/lib/metrika';
 import { login, register } from '@/routes';
 
 type Theme = {
@@ -236,26 +237,35 @@ const audiences = [
 
             <!-- Поле ввода как обещание продукта -->
             <div class="mt-10 max-w-2xl">
-                <div
+                <!-- Настоящее поле: тема уходит в /try, а оттуда — в форму
+                     новой презентации, без регистрации -->
+                <form
+                    action="/try"
+                    method="get"
                     class="border-rule flex items-center gap-3 rounded-xl border bg-white/70 py-3 pr-3 pl-5 shadow-[0_1px_2px_rgba(23,21,15,.04),0_12px_28px_-20px_rgba(23,21,15,.35)]"
+                    @submit="goal('landing_try')"
                 >
-                    <p
-                        class="text-muted-foreground flex-1 truncate text-[15px]"
-                    >
-                        Пётр I и его реформы — для восьмого класса
-                    </p>
-                    <Link
-                        :href="register()"
-                        class="bg-brand flex flex-none items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90"
+                    <input
+                        name="topic"
+                        type="text"
+                        maxlength="300"
+                        placeholder="Пётр I и его реформы — для восьмого класса"
+                        aria-label="Тема презентации"
+                        class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-base outline-none sm:text-[15px]"
+                    />
+                    <button
+                        type="submit"
+                        class="bg-brand flex flex-none cursor-pointer items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90"
                     >
                         Собрать
                         <ArrowRight class="size-4" />
-                    </Link>
-                </div>
+                    </button>
+                </form>
 
                 <p class="text-muted-foreground mt-3 text-sm">
-                    Пробная презентация бесплатно — до {{ freeSlides }} слайдов,
-                    с водяным знаком. Полная — от {{ packages[0]?.amount }} ₽.
+                    Пробная презентация бесплатно и без регистрации — до
+                    {{ freeSlides }} слайдов, с водяным знаком. Полная — от
+                    {{ packages[0]?.amount }} ₽.
                 </p>
             </div>
         </section>
@@ -835,13 +845,13 @@ const audiences = [
                     водяным знаком. Понравится — откроете полную за одну
                     генерацию.
                 </p>
-                <Link
-                    :href="register()"
+                <a
+                    href="/try"
                     class="bg-foreground text-background mt-9 inline-flex items-center gap-2 rounded-lg px-7 py-3.5 font-medium transition-opacity hover:opacity-90"
                 >
                     Создать презентацию
                     <ArrowRight class="size-4" />
-                </Link>
+                </a>
             </div>
         </section>
 

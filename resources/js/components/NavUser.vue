@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
-import { ChevronsUpDown } from '@lucide/vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import { ChevronsUpDown, UserPlus } from '@lucide/vue';
 import { computed } from 'vue';
 import {
     DropdownMenu,
@@ -24,11 +24,29 @@ const page = usePage();
    не просто computed, а защита: без пользователя блок не рисуется.
 */
 const user = computed(() => page.props.auth?.user ?? null);
+
+/* Гость пробует без регистрации: профиля у него нет, есть приглашение */
+const isGuest = computed(() => Boolean(page.props.auth?.isGuest));
 const { isMobile, state } = useSidebar();
 </script>
 
 <template>
-    <SidebarMenu v-if="user">
+    <SidebarMenu v-if="user && isGuest">
+        <SidebarMenuItem>
+            <SidebarMenuButton
+                size="lg"
+                as-child
+                class="bg-foreground text-background hover:bg-foreground/90 hover:text-background"
+            >
+                <Link href="/register">
+                    <UserPlus class="size-4" />
+                    <span class="font-medium">Зарегистрироваться</span>
+                </Link>
+            </SidebarMenuButton>
+        </SidebarMenuItem>
+    </SidebarMenu>
+
+    <SidebarMenu v-else-if="user">
         <SidebarMenuItem>
             <DropdownMenu>
                 <DropdownMenuTrigger as-child>

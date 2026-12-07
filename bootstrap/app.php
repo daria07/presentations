@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Middleware\CaptureAttribution;
+use App\Http\Middleware\EnsureRealUser;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RedirectIfAuthenticated;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -24,6 +26,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // unsubscribe/* — отписка в один клик из почтового клиента: у него
         // нет нашей сессии, а ссылка и так подписана
         $middleware->validateCsrfTokens(except: ['billing/webhook', 'unsubscribe/*']);
+
+        // Гость (пробует без регистрации) проходит на вход и регистрацию,
+        // а туда, где нужен аккаунт, — нет
+        $middleware->alias([
+            'guest' => RedirectIfAuthenticated::class,
+            'real' => EnsureRealUser::class,
+        ]);
 
         $middleware->web(append: [
             CaptureAttribution::class,

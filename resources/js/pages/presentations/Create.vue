@@ -21,6 +21,8 @@ const props = defineProps<{
     maxSource: number;
     /* Цена самой дешёвой покупки с учётом скидки, без «₽» */
     entryPrice: string;
+    /* Тема, введённая на лендинге (/try?topic=…) */
+    topic?: string;
 }>();
 
 defineOptions({
@@ -36,7 +38,7 @@ defineOptions({
 type Mode = 'topic' | 'text';
 const mode = ref<Mode>('topic');
 
-const topic = ref('');
+const topic = ref(props.topic ?? '');
 const sourceText = ref('');
 const focus = ref('');
 

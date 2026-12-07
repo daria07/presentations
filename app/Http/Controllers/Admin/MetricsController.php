@@ -156,7 +156,8 @@ class MetricsController extends Controller
     private function filtered(array $filters): Builder
     {
         $tz = config('admin.timezone');
-        $query = User::query();
+        // Гости, не дошедшие до регистрации, — не регистрации
+        $query = User::query()->real();
 
         // Даты — сутки по часовому поясу админки, «по» включительно
         if ($filters['from'] !== '') {
@@ -456,7 +457,7 @@ class MetricsController extends Controller
      */
     private function options(): array
     {
-        $values = fn (string $column) => User::query()
+        $values = fn (string $column) => User::query()->real()
             ->whereNotNull($column)
             ->distinct()
             ->orderBy($column)

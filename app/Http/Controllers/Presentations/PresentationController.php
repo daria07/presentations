@@ -78,6 +78,8 @@ class PresentationController extends Controller
             'trialAvailable' => ! $request->user()->trial_used,
             'themes' => Looks::themes(),
             'palettes' => Looks::palettes(),
+            // Тема с лендинга: человек уже ввёл её там (/try?topic=…)
+            'topic' => mb_substr(trim((string) $request->query('topic', '')), 0, 300),
         ]);
     }
 

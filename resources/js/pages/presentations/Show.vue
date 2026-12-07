@@ -474,6 +474,10 @@ function onPresent() {
 const page = usePage();
 const hasCredits = computed(() => Number(page.props.auth?.credits ?? 0) > 0);
 
+/* Пробует без регистрации: закрытые действия ведут на регистрацию
+   (сервер отправит туда и с /billing, и с /edit), а потом — обратно */
+const isGuest = computed(() => Boolean(page.props.auth?.isGuest));
+
 function unlock() {
     unlocking.value = true;
     router.post(
@@ -873,9 +877,11 @@ async function copyShare() {
                             </TooltipTrigger>
                             <TooltipContent>
                                 {{
-                                    hasCredits
-                                        ? 'Открыть полную версию за 1 генерацию'
-                                        : `Открыть за ${props.entryPrice} ₽`
+                                    isGuest
+                                        ? 'Зарегистрируйтесь — это бесплатно'
+                                        : hasCredits
+                                          ? 'Открыть полную версию за 1 генерацию'
+                                          : `Открыть за ${props.entryPrice} ₽`
                                 }}
                             </TooltipContent>
                         </Tooltip>
@@ -1154,9 +1160,26 @@ async function copyShare() {
                 </div>
             </div>
 
+            <!-- Гость: презентация готова — сохранить её можно, зарегистрировавшись -->
+            <div
+                v-if="current.locked && isGuest"
+                class="border-brand/30 bg-brand/5 flex flex-col gap-3 rounded-lg border px-4 py-4 sm:flex-row sm:items-center"
+            >
+                <div class="flex-1 space-y-1">
+                    <p class="font-medium">Ваша презентация готова!</p>
+                    <p class="text-muted-foreground text-sm leading-relaxed">
+                        Зарегистрируйтесь, чтобы сохранить её, скачать и
+                        редактировать. Это бесплатно и займёт минуту.
+                    </p>
+                </div>
+                <Button class="flex-none" as-child>
+                    <Link href="/register">Зарегистрироваться</Link>
+                </Button>
+            </div>
+
             <!-- Пробная версия: что закрыто и как открыть -->
             <div
-                v-if="current.locked"
+                v-else-if="current.locked"
                 class="border-rule bg-secondary flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center"
             >
                 <Lock

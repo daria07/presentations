@@ -6,6 +6,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -44,6 +45,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $marketing_revoked_at
  * @property string|null $vk_id
  * @property string|null $google_id
+ * @property bool $is_guest
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -66,6 +68,7 @@ class User extends Authenticatable implements PasskeyUser
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'trial_used' => 'boolean',
+            'is_guest' => 'boolean',
             'promo_shown_at' => 'datetime',
             'promo_clicked_at' => 'datetime',
             'discount_until' => 'datetime',
@@ -96,6 +99,26 @@ class User extends Authenticatable implements PasskeyUser
     public function isAdmin(): bool
     {
         return in_array(mb_strtolower($this->email), config('admin.emails', []), true);
+    }
+
+    /**
+     * Только настоящие пользователи, без гостей, которые пробуют сервис
+     * до регистрации: для админки, метрик и рассылок.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeReal(Builder $query): void
+    {
+        $query->where('users.is_guest', false);
+    }
+
+    /**
+     * Письма гостю не шлём: адрес у него служебный (*@guest.invalid),
+     * и такое письмо вернулось бы отказом, портя репутацию отправителя.
+     */
+    public function routeNotificationForMail(): ?string
+    {
+        return $this->is_guest ? null : $this->email;
     }
 
     /** @return HasMany<Presentation, $this> */

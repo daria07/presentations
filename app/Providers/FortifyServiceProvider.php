@@ -73,12 +73,14 @@ class FortifyServiceProvider extends ServiceProvider
             'status' => $request->session()->get('status'),
         ]));
 
-        Fortify::registerView(fn () => Inertia::render('auth/Register', [
+        Fortify::registerView(fn (Request $request) => Inertia::render('auth/Register', [
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
             // Текст галочки берём оттуда же, где записана его версия
             'marketingText' => MarketingConsent::TEXT,
             'vkId' => VkId::enabled(),
             'google' => Google::enabled(),
+            // «Зарегистрируйтесь, чтобы скачать…» — когда сюда привели из пробной
+            'status' => $request->session()->get('status'),
         ]));
 
         // Экран двухфакторной проверки: возможность выключена

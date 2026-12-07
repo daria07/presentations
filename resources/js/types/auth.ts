@@ -16,6 +16,8 @@ export type Auth = {
     credits?: number | null;
     trialUsed?: boolean | null;
     isAdmin?: boolean;
+    /* Пробует сервис без регистрации (гостевой аккаунт) */
+    isGuest?: boolean;
 };
 
 export type Passkey = {

@@ -19,6 +19,7 @@ defineProps<{
     /* Настроен ли вход через VK ID и Google */
     vkId: boolean;
     google: boolean;
+    status?: string;
 }>();
 
 defineOptions({
@@ -31,6 +32,13 @@ defineOptions({
 
 <template>
     <Head title="Регистрация" />
+
+    <div
+        v-if="status"
+        class="bg-secondary text-foreground mb-2 rounded-lg px-4 py-3 text-center text-sm leading-relaxed"
+    >
+        {{ status }}
+    </div>
 
     <!-- Под «или по почте» — 32px: столько раскладка ставит между блоками -->
     <SocialLogin v-if="vkId || google" :vk="vkId" :google="google" consent />

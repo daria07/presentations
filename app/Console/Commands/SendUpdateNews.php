@@ -136,7 +136,7 @@ class SendUpdateNews extends Command
     {
         $cutoff = UpdateOffer::cutoff();
 
-        return User::query()
+        return User::query()->real()
             ->where('created_at', '<', $cutoff)
             ->whereHas('presentations', fn ($q) => $q->where('created_at', '<', $cutoff))
             ->whereNull('news_unsubscribed_at')
