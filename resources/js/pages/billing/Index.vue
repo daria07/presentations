@@ -12,6 +12,7 @@ import {
     ReceiptText,
 } from '@lucide/vue';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import DeckViewer from '@/components/DeckViewer.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { goal } from '@/lib/metrika';
 import { plural } from '@/lib/plural';
@@ -59,6 +60,9 @@ const props = defineProps<{
         title: string;
         url: string;
         unlocked: boolean;
+        previewUrl: string | null;
+        theme: string;
+        palette: string;
     } | null;
 }>();
 
@@ -222,8 +226,31 @@ function formatDate(iso: string | null): string {
             </template>
         </PageHeader>
 
+        <!-- Пришли с готовой пробной: над тарифами — она сама. Оплата
+             продолжает ту же презентацию, а не продаёт «генерации» -->
         <div
-            v-if="unlockFor && !unlockFor.unlocked"
+            v-if="unlockFor && !unlockFor.unlocked && unlockFor.previewUrl"
+            class="border-rule bg-panel mb-6 flex flex-col gap-5 rounded-[13px] border p-4 sm:p-5 lg:flex-row lg:items-center"
+        >
+            <DeckViewer
+                :src="unlockFor.previewUrl"
+                :rail="false"
+                locked
+                class="h-[220px] w-full flex-none sm:h-[280px] lg:w-[460px]"
+            />
+            <div class="space-y-2">
+                <p class="text-xl font-bold">Ваша презентация готова</p>
+                <p class="text-lg">Уберите водяной знак и скачайте</p>
+                <p class="text-muted-foreground text-[15px] leading-relaxed">
+                    После оплаты «{{ unlockFor.title }}» откроется сама — без
+                    водяного знака, с PDF, ссылкой для показа и речью
+                    докладчика.
+                </p>
+            </div>
+        </div>
+
+        <div
+            v-else-if="unlockFor && !unlockFor.unlocked"
             class="border-rule bg-panel mb-5 rounded-[13px] border px-[18px] py-3.5 text-[15px]"
         >
             После оплаты полная версия «{{ unlockFor.title }}» откроется сама —

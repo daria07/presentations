@@ -44,12 +44,18 @@ class AdoptGuest
             return;
         }
 
-        // Свежая презентация гостя — туда и вернём после регистрации,
-        // если он не шёл куда-то конкретно (к оплате, к редактору)
+        /*
+           Куда вести после регистрации, если гость не шёл куда-то
+           конкретно (к редактору, к скачиванию): готовая пробная —
+           сразу к тарифам с превью именно его презентации, оплата
+           откроет её без водяного знака. Ещё собирается — к ней.
+        */
         $latest = Presentation::query()->where('user_id', $guest->id)->latest('id')->first();
 
         if ($latest && ! request()->session()->has('url.intended')) {
-            request()->session()->put('url.intended', route('presentations.show', $latest));
+            request()->session()->put('url.intended', $latest->isReady() && $latest->isLocked()
+                ? route('billing.index', ['for' => $latest->id])
+                : route('presentations.show', $latest));
         }
 
         DB::transaction(function () use ($guest, $user) {

@@ -5,6 +5,7 @@ use App\Jobs\PrepareQuestions;
 use App\Models\Presentation;
 use App\Models\User;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 
 /*
    Пробная презентация без регистрации: гостевой аккаунт, его пределы
@@ -28,8 +29,12 @@ function guestPresentation(User $guest): Presentation
 test('/try заводит гостя, впускает и ведёт к форме с темой', function () {
     // Браузер кодирует кириллицу в адресе сам, тест — нет
     $this->get('/try?topic='.rawurlencode('Пётр I'))
-        ->assertRedirect(route('presentations.create', ['topic' => 'Пётр I']))
+        ->assertRedirect(route('presentations.create'))
         ->assertCookie('guest_trial');
+
+    // Форма подхватывает тему с лендинга
+    $this->get(route('presentations.create'))
+        ->assertInertia(fn (Assert $page) => $page->where('draft', 'Пётр I'));
 
     $guest = auth()->user();
 
@@ -37,6 +42,15 @@ test('/try заводит гостя, впускает и ведёт к форм
         ->and($guest->is_guest)->toBeTrue()
         ->and($guest->email)->toEndWith('@guest.invalid')
         ->and($guest->trial_used)->toBeFalse();
+});
+
+test('длинный текст из большого поля на лендинге доезжает до формы', function () {
+    $text = str_repeat('Фотосинтез — процесс образования органических веществ. ', 20);
+
+    $this->post('/try', ['text' => $text])->assertRedirect(route('presentations.create'));
+
+    $this->get(route('presentations.create'))
+        ->assertInertia(fn (Assert $page) => $page->where('draft', trim($text)));
 });
 
 test('гость создаёт презентацию, но оплата, скачивание и редактирование — после регистрации', function () {

@@ -153,6 +153,10 @@ class Illustrator
             }
 
             $outline['slides'][$index]['image']['path'] = $this->store($presentation, (int) $index, $result);
+
+            // Сохраняем по одной: страница ожидания показывает слайды,
+            // и картинки появляются в них по мере готовности
+            $presentation->update(['outline' => $outline]);
         }
 
         $presentation->update(['outline' => $outline]);

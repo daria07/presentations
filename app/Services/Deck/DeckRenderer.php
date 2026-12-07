@@ -23,6 +23,7 @@ class DeckRenderer
         ?string $theme = null,
         bool $forScreen = false,
         ?string $palette = null,
+        bool $drafting = false,
     ): string {
         $outline = $presentation->outline ?? [];
 
@@ -40,7 +41,7 @@ class DeckRenderer
             'slides' => $this->images($presentation, array_values(array_filter(
                 $outline['slides'],
                 fn ($slide) => ! is_array($slide) || empty($slide['hidden']),
-            ))),
+            )), $drafting),
             'theme' => $theme,
             'themeKey' => $themeKey,
             'paletteKey' => $paletteKey,
@@ -156,17 +157,27 @@ class DeckRenderer
      * любой файл с диска. Нет файла или чужой путь — слайд просто
      * рисуется без картинки.
      *
+     * $drafting — презентация ещё собирается: картинки, которые пока
+     * рисуются, показываем заглушкой («рисуем…»), а обложку берём, как
+     * только её нарисовала IllustrateCover, не дожидаясь остальных.
+     * Так человек видит, как растёт его презентация.
+     *
      * @param  array<int, mixed>  $slides
      * @return array<int, mixed>
      */
-    private function images(Presentation $presentation, array $slides): array
+    private function images(Presentation $presentation, array $slides, bool $drafting = false): array
     {
         $disk = Storage::disk(config('deck.disk'));
         $dir = self::imageDir($presentation).'/';
+        $cover = $drafting ? (string) ($presentation->cover_image['path'] ?? '') : '';
 
-        return array_map(function ($slide) use ($disk, $dir) {
+        return array_map(function ($slide) use ($disk, $dir, $drafting, $cover) {
             if (! is_array($slide) || ! is_array($slide['image'] ?? null)) {
                 return $slide;
+            }
+
+            if ($cover !== '' && ($slide['image']['side'] ?? null) === 'cover' && blank($slide['image']['path'] ?? null)) {
+                $slide['image']['path'] = $cover;
             }
 
             $path = (string) ($slide['image']['path'] ?? '');
@@ -176,6 +187,14 @@ class DeckRenderer
                 && preg_match('/^[a-z0-9-]+\.jpg$/', $file) === 1;
 
             if (! $valid || ! $disk->exists($path)) {
+                if ($drafting && empty($slide['image']['failed']) && filled($slide['image']['scene'] ?? null)) {
+                    $slide['image']['src'] = self::PLACEHOLDER;
+                    $slide['image']['box'] = self::imageBox('', ($slide['image']['side'] ?? 'right') === 'left');
+                    $slide['image']['pending'] = true;
+
+                    return $slide;
+                }
+
                 unset($slide['image']);
 
                 return $slide;
@@ -188,6 +207,21 @@ class DeckRenderer
             return $slide;
         }, $slides);
     }
+
+    /**
+     * Заглушка картинки, пока она рисуется: мягкий перелив и подпись.
+     * SVG в data URI — работает в превью без запросов к серверу.
+     */
+    private const PLACEHOLDER = 'data:image/svg+xml;charset=utf-8,'
+        .'%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice"%3E'
+        .'%3Cdefs%3E%3ClinearGradient id="g" x1="0" x2="1"%3E'
+        .'%3Cstop offset="0" stop-color="%23e9e5dc"/%3E%3Cstop offset=".5" stop-color="%23f6f3ed"/%3E%3Cstop offset="1" stop-color="%23e9e5dc"/%3E'
+        .'%3CanimateTransform attributeName="gradientTransform" type="translate" from="-1 0" to="1 0" dur="1.6s" repeatCount="indefinite"/%3E'
+        .'%3C/linearGradient%3E%3C/defs%3E'
+        .'%3Crect width="400" height="400" fill="url(%23g)"/%3E'
+        .'%3Ctext x="200" y="206" text-anchor="middle" font-family="sans-serif" font-size="17" fill="%23968f80"%3E'
+        .'%D0%A0%D0%B8%D1%81%D1%83%D0%B5%D0%BC%20%D0%B8%D0%BB%D0%BB%D1%8E%D1%81%D1%82%D1%80%D0%B0%D1%86%D0%B8%D1%8E%E2%80%A6'
+        .'%3C/text%3E%3C/svg%3E';
 
     /** Поля вокруг картинки на половине слайда, мм */
     private const IMAGE_MARGIN = 12;

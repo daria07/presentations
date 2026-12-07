@@ -25,7 +25,7 @@ Route::get('/', HomeController::class)->name('home');
    «Попробовать бесплатно» без регистрации: заводит гостевой аккаунт и
    ведёт к форме новой презентации. Подробности — GuestTrialController.
 */
-Route::get('try', GuestTrialController::class)
+Route::match(['get', 'post'], 'try', GuestTrialController::class)
     ->middleware('throttle:10,1')
     ->name('try');
 

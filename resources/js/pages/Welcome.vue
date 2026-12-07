@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ArrowRight,
     BookOpen,
@@ -59,6 +59,26 @@ const props = defineProps<{
     /** Сколько слайдов в пробной версии */
     freeSlides: number;
 }>();
+
+/* ── Поле на первом экране: тема или текст → пробная без регистрации ── */
+const draft = ref('');
+const sending = ref(false);
+
+const examples = [
+    'Пётр I и его реформы — для 8 класса',
+    'Как работает фотосинтез',
+    'Итоги квартала: продажи, клиенты, планы',
+];
+
+function tryIt() {
+    goal('landing_try');
+    sending.value = true;
+    router.post(
+        '/try',
+        { text: draft.value.trim() },
+        { onFinish: () => (sending.value = false) },
+    );
+}
 
 /* «1 презентация», «3 презентации», «10 презентаций» */
 function presentationsWord(n: number): string {
@@ -237,30 +257,49 @@ const audiences = [
 
             <!-- Поле ввода как обещание продукта -->
             <div class="mt-10 max-w-2xl">
-                <!-- Настоящее поле: тема уходит в /try, а оттуда — в форму
-                     новой презентации, без регистрации -->
+                <!-- Большое поле: тема или готовый текст уходят в /try,
+                     а оттуда — в форму новой презентации, без регистрации -->
                 <form
-                    action="/try"
-                    method="get"
-                    class="border-rule flex items-center gap-3 rounded-xl border bg-white/70 py-3 pr-3 pl-5 shadow-[0_1px_2px_rgba(23,21,15,.04),0_12px_28px_-20px_rgba(23,21,15,.35)]"
-                    @submit="goal('landing_try')"
+                    class="border-rule rounded-xl border bg-white/70 p-3 shadow-[0_1px_2px_rgba(23,21,15,.04),0_12px_28px_-20px_rgba(23,21,15,.35)]"
+                    @submit.prevent="tryIt"
                 >
-                    <input
-                        name="topic"
-                        type="text"
-                        maxlength="300"
-                        placeholder="Пётр I и его реформы — для восьмого класса"
-                        aria-label="Тема презентации"
-                        class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-base outline-none sm:text-[15px]"
+                    <textarea
+                        v-model="draft"
+                        rows="4"
+                        maxlength="60000"
+                        placeholder="Вставьте текст или напишите тему — например, «Пётр I и его реформы для 8 класса»"
+                        aria-label="Тема или текст презентации"
+                        class="placeholder:text-muted-foreground block w-full resize-none bg-transparent px-2 py-1 text-base leading-relaxed outline-none"
                     />
-                    <button
-                        type="submit"
-                        class="bg-brand flex flex-none cursor-pointer items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90"
+                    <div
+                        class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                     >
-                        Собрать
-                        <ArrowRight class="size-4" />
-                    </button>
+                        <p class="text-muted-foreground px-2 text-xs">
+                            Без регистрации · бесплатно
+                        </p>
+                        <button
+                            type="submit"
+                            :disabled="sending"
+                            class="bg-brand flex flex-none cursor-pointer items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+                        >
+                            Создать презентацию
+                            <ArrowRight class="size-4" />
+                        </button>
+                    </div>
                 </form>
+
+                <!-- Примеры: подставляются в поле одним нажатием -->
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button
+                        v-for="example in examples"
+                        :key="example"
+                        type="button"
+                        class="border-rule hover:bg-secondary cursor-pointer rounded-full border bg-white/60 px-3 py-1.5 text-left text-sm transition-colors"
+                        @click="draft = example"
+                    >
+                        {{ example }}
+                    </button>
+                </div>
 
                 <p class="text-muted-foreground mt-3 text-sm">
                     Пробная презентация бесплатно и без регистрации — до

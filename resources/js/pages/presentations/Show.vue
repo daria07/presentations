@@ -82,6 +82,8 @@ type Presentation = {
     slideCount: number;
     questions: Question[] | null;
     isPending: boolean;
+    /* Слайды, пока презентация собирается: картинки появляются по одной */
+    draftPreviewUrl?: string | null;
     isReady: boolean;
     /** null — слайда с источниками нет; иначе показан ли он */
     sourcesSlide: boolean | null;
@@ -584,7 +586,8 @@ async function copyShare() {
         <!-- Ждём: готовим вопросы или генерируем -->
         <div
             v-if="current.isPending"
-            class="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 py-24 text-center"
+            class="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 text-center"
+            :class="current.draftPreviewUrl ? 'py-8' : 'py-24'"
         >
             <template v-if="stalled">
                 <p class="text-lg font-medium">Что-то затянулось</p>
@@ -669,11 +672,32 @@ async function copyShare() {
                     {{ current.topic }}
                 </p>
 
+                <!-- Текст готов — показываем слайды сразу, а картинки
+                     появляются в них по мере готовности: ожидание
+                     превращается в «презентация растёт на глазах» -->
+                <DeckViewer
+                    v-if="current.draftPreviewUrl"
+                    :src="current.draftPreviewUrl"
+                    :theme="current.theme"
+                    :palette="current.palette"
+                    :deck-style="styleOf(current.theme)"
+                    :locked="current.locked"
+                    class="h-[260px] w-full text-left sm:h-[420px]"
+                />
+
                 <!-- Два коротких предложения вместо плашки: человеку
                      здесь нужно разрешение уйти и причина ждать,
                      а не абзац, который он не станет читать. -->
+                <!-- Гостю письмо не придёт — почты у него нет -->
                 <p
-                    v-if="current.status !== 'draft'"
+                    v-if="current.status !== 'draft' && isGuest"
+                    class="text-muted-foreground max-w-sm text-sm leading-relaxed"
+                >
+                    Обычно это пару минут. Не закрывайте страницу — презентация
+                    появится здесь.
+                </p>
+                <p
+                    v-else-if="current.status !== 'draft'"
                     class="text-muted-foreground max-w-sm text-sm leading-relaxed"
                 >
                     Обычно это меньше пяти минут. Страницу можно закрыть —
@@ -1166,14 +1190,16 @@ async function copyShare() {
                 class="border-brand/30 bg-brand/5 flex flex-col gap-3 rounded-lg border px-4 py-4 sm:flex-row sm:items-center"
             >
                 <div class="flex-1 space-y-1">
-                    <p class="font-medium">Ваша презентация готова!</p>
+                    <p class="font-medium">
+                        Сохраните презентацию, чтобы не потерять
+                    </p>
                     <p class="text-muted-foreground text-sm leading-relaxed">
-                        Зарегистрируйтесь, чтобы сохранить её, скачать и
-                        редактировать. Это бесплатно и займёт минуту.
+                        Зарегистрируйтесь — и сможете скачать её, редактировать
+                        и показать по ссылке. Это бесплатно и займёт минуту.
                     </p>
                 </div>
                 <Button class="flex-none" as-child>
-                    <Link href="/register">Зарегистрироваться</Link>
+                    <Link href="/register">Сохранить презентацию</Link>
                 </Button>
             </div>
 

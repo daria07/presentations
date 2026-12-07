@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Presentations;
 
 use App\Enums\PresentationStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\GuestTrialController;
 use App\Http\Requests\Presentations\AnswerQuestionsRequest;
 use App\Http\Requests\Presentations\StorePresentationRequest;
 use App\Http\Requests\Presentations\UpdateOutlineRequest;
@@ -78,8 +79,8 @@ class PresentationController extends Controller
             'trialAvailable' => ! $request->user()->trial_used,
             'themes' => Looks::themes(),
             'palettes' => Looks::palettes(),
-            // Тема с лендинга: человек уже ввёл её там (/try?topic=…)
-            'topic' => mb_substr(trim((string) $request->query('topic', '')), 0, 300),
+            // Тема или текст с лендинга: человек уже ввёл их там (/try)
+            'draft' => $request->session()->pull(GuestTrialController::DRAFT),
         ]);
     }
 
@@ -588,6 +589,8 @@ class PresentationController extends Controller
             $presentation->theme,
             forScreen: true,
             palette: $presentation->palette,
+            // Ещё собирается: картинки, что рисуются, — заглушкой
+            drafting: $draft === null && ! $presentation->isReady(),
         ))
             ->header('Content-Type', 'text/html; charset=utf-8')
             // Превью собирается на лету из шаблонов и настроек. Кэш здесь
@@ -787,6 +790,12 @@ class PresentationController extends Controller
                 ? route('presentations.preview', $presentation)
                     .'?v='.($presentation->updated_at?->timestamp ?? 0)
                 : null,
+            // Слайды, пока презентация ещё собирается: текст готов, картинки
+            // появляются по одной. Метка — сколько картинок уже есть:
+            // меняется она — просмотр перезагружается с новыми
+            'draftPreviewUrl' => $this->drafting($presentation)
+                ? route('presentations.preview', $presentation).'?v='.$this->imagesDone($presentation)
+                : null,
             'downloadUrl' => $presentation->isReady() && ! $presentation->isLocked()
                 ? route('presentations.download', $presentation)
                 : null,
@@ -799,6 +808,28 @@ class PresentationController extends Controller
                 ? route('presentations.edit', $presentation)
                 : null,
         ];
+    }
+
+    /** Первая сборка, и структура уже есть — можно показывать слайды */
+    private function drafting(Presentation $presentation): bool
+    {
+        return $presentation->status === PresentationStatus::Generating
+            && blank($presentation->file_path)
+            && filled($presentation->outline['slides'] ?? null);
+    }
+
+    /** Сколько картинок уже готово или не получилось — с обложкой */
+    private function imagesDone(Presentation $presentation): int
+    {
+        $done = 0;
+
+        foreach ((array) ($presentation->outline['slides'] ?? []) as $slide) {
+            if (is_array($slide) && (filled($slide['image']['path'] ?? null) || ! empty($slide['image']['failed']))) {
+                $done++;
+            }
+        }
+
+        return $done + (filled($presentation->cover_image['path'] ?? null) ? 1 : 0);
     }
 
     /** Типы вёрстки с человеческими названиями — для выбора в редакторе */

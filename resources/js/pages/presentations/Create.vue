@@ -21,8 +21,8 @@ const props = defineProps<{
     maxSource: number;
     /* Цена самой дешёвой покупки с учётом скидки, без «₽» */
     entryPrice: string;
-    /* Тема, введённая на лендинге (/try?topic=…) */
-    topic?: string;
+    /* Тема или текст, введённые на лендинге (/try) */
+    draft?: string | null;
 }>();
 
 defineOptions({
@@ -36,10 +36,15 @@ defineOptions({
 
 /* Два сценария: придумать с нуля или уложить готовый материал */
 type Mode = 'topic' | 'text';
-const mode = ref<Mode>('topic');
+/* С лендинга пришёл длинный текст или несколько абзацев — это
+   готовый материал, короткая строка — тема */
+const draft = props.draft ?? '';
+const isText = draft.length > 300 || draft.includes('\n');
 
-const topic = ref(props.topic ?? '');
-const sourceText = ref('');
+const mode = ref<Mode>(isText ? 'text' : 'topic');
+
+const topic = ref(isText ? '' : draft);
+const sourceText = ref(isText ? draft : '');
 const focus = ref('');
 
 const slideCount = ref(8);

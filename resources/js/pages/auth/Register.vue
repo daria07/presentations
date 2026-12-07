@@ -107,10 +107,12 @@ defineOptions({
                 <InputError :message="errors.password_confirmation" />
             </div>
 
-            <!-- Согласие на рекламные письма: отдельное и добровольное.
-                 Галочка снята по умолчанию — заранее поставленную ФАС
-                 может не признать согласием (ст. 18 закона «О рекламе»).
-                 Без неё регистрироваться можно -->
+            <!-- Согласие на рекламные письма: отдельное и добровольное,
+                 без него регистрироваться можно. С 07.12.2026 галочка
+                 стоит по умолчанию — решение владельца. Риск: заранее
+                 поставленную ФАС может не признать согласием
+                 (ст. 18 закона «О рекламе»). Версия согласия поменялась
+                 (MarketingConsent::VERSION) — такие согласия видно -->
             <Label
                 for="marketing"
                 class="text-muted-foreground flex items-start gap-3 text-sm leading-snug font-normal"
@@ -119,6 +121,7 @@ defineOptions({
                     id="marketing"
                     name="marketing"
                     value="1"
+                    :default-value="true"
                     :tabindex="5"
                     class="mt-0.5"
                 />

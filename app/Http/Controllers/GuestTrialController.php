@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Presentations\StorePresentationRequest;
 use App\Models\User;
 use App\Support\Attribution;
 use App\Support\MetrikaGoal;
@@ -40,21 +41,38 @@ class GuestTrialController extends Controller
 
     public const SESSION = 'guest_user_id';
 
+    /** Тема или текст с лендинга — ждёт в сессии формы новой презентации */
+    public const DRAFT = 'trial_draft';
+
     public function __invoke(Request $request): RedirectResponse
     {
-        $topic = Str::limit(trim((string) $request->query('topic', '')), 300, '');
-        $create = route('presentations.create', array_filter(['topic' => $topic]));
+        // С лендинга приходит тема (?topic=… из простых ссылок) или
+        // текст из большого поля (POST). Кладём в сессию: длинный текст
+        // в адрес не влезет, а форма заберёт его и после регистрации
+        $draft = trim((string) $request->input('text', $request->query('topic', '')));
+        $draft = mb_substr($draft, 0, StorePresentationRequest::MAX_SOURCE);
+
+        if ($draft !== '') {
+            $request->session()->put(self::DRAFT, $draft);
+        }
+
+        $create = route('presentations.create');
 
         // Уже в аккаунте — гостевом или настоящем: сразу к форме
         if ($request->user()) {
             return redirect($create);
         }
 
+        // На регистрацию — и оттуда сразу к форме с той же темой
         if (! config('guest.enabled')) {
+            $request->session()->put('url.intended', $create);
+
             return to_route('register');
         }
 
         if ($request->cookie(self::COOKIE) || ! $this->allowed($request)) {
+            $request->session()->put('url.intended', $create);
+
             return to_route('register')->with('status', 'Зарегистрируйтесь — и продолжим: это займёт минуту.');
         }
 

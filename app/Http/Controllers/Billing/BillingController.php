@@ -64,6 +64,13 @@ class BillingController extends Controller
                     'title' => $for->outline['title'] ?? $for->topic,
                     'url' => route('presentations.show', $for),
                     'unlocked' => ! $for->isLocked(),
+                    // Превью над тарифами: человек видит, что оплата откроет
+                    // именно эту презентацию
+                    'previewUrl' => $for->isReady()
+                        ? route('presentations.preview', $for).'?v='.$for->updated_at->timestamp
+                        : null,
+                    'theme' => $for->theme ?? config('deck.default_theme'),
+                    'palette' => $for->palette ?? config('deck.default_palette'),
                 ]
                 : null,
             'history' => $user->payments()
