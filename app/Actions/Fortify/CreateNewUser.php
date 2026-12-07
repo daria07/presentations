@@ -2,17 +2,18 @@
 
 namespace App\Actions\Fortify;
 
-use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\User;
 use App\Support\Attribution;
 use App\Support\MarketingConsent;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
 class CreateNewUser implements CreatesNewUsers
 {
-    use PasswordValidationRules, ProfileValidationRules;
+    use ProfileValidationRules;
 
     /**
      * Validate and create a newly registered user.
@@ -21,13 +22,19 @@ class CreateNewUser implements CreatesNewUsers
      */
     public function create(array $input): User
     {
+        /*
+           Регистрация в два поля: почта и пароль один раз. Имя не
+           спрашиваем — берём из почты (anna.petrova@… → anna.petrova),
+           поменять его можно в настройках профиля. Пароль без повтора:
+           в поле есть глазок, а забытый пароль восстанавливается по почте.
+        */
         Validator::make($input, [
-            ...$this->profileRules(),
-            'password' => $this->passwordRules(),
+            'email' => $this->emailRules(),
+            'password' => ['required', 'string', Password::default()],
         ])->validate();
 
         $user = User::create([
-            'name' => $input['name'],
+            'name' => self::nameFromEmail($input['email']),
             'email' => $input['email'],
             'password' => $input['password'],
         ]);
@@ -49,5 +56,13 @@ class CreateNewUser implements CreatesNewUsers
         }
 
         return $user;
+    }
+
+    /** Имя по умолчанию — часть почты до @ */
+    public static function nameFromEmail(string $email): string
+    {
+        $name = trim(Str::before($email, '@'));
+
+        return Str::limit($name !== '' ? $name : $email, 255, '');
     }
 }

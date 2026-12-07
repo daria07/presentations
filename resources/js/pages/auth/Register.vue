@@ -45,33 +45,21 @@ defineOptions({
 
     <Form
         v-bind="store.form()"
-        :reset-on-success="['password', 'password_confirmation']"
+        :reset-on-success="['password']"
         v-slot="{ errors, processing }"
         class="flex flex-col gap-6"
     >
         <div class="grid gap-6">
-            <div class="grid gap-2">
-                <Label for="name">Имя</Label>
-                <Input
-                    id="name"
-                    type="text"
-                    required
-                    autofocus
-                    :tabindex="1"
-                    autocomplete="name"
-                    name="name"
-                    placeholder="Как к вам обращаться"
-                />
-                <InputError :message="errors.name" />
-            </div>
-
+            <!-- Два поля: почта и пароль один раз. Имя берём из почты
+                 (поменять можно в настройках), пароль видно глазком -->
             <div class="grid gap-2">
                 <Label for="email">Почта</Label>
                 <Input
                     id="email"
                     type="email"
                     required
-                    :tabindex="2"
+                    autofocus
+                    :tabindex="1"
                     autocomplete="email"
                     name="email"
                     placeholder="email@example.com"
@@ -84,27 +72,13 @@ defineOptions({
                 <PasswordInput
                     id="password"
                     required
-                    :tabindex="3"
+                    :tabindex="2"
                     autocomplete="new-password"
                     name="password"
                     placeholder="Пароль"
                     :passwordrules="passwordRules"
                 />
                 <InputError :message="errors.password" />
-            </div>
-
-            <div class="grid gap-2">
-                <Label for="password_confirmation">Повторите пароль</Label>
-                <PasswordInput
-                    id="password_confirmation"
-                    required
-                    :tabindex="4"
-                    autocomplete="new-password"
-                    name="password_confirmation"
-                    placeholder="Повторите пароль"
-                    :passwordrules="passwordRules"
-                />
-                <InputError :message="errors.password_confirmation" />
             </div>
 
             <!-- Согласие на рекламные письма: отдельное и добровольное,
@@ -122,7 +96,7 @@ defineOptions({
                     name="marketing"
                     value="1"
                     :default-value="true"
-                    :tabindex="5"
+                    :tabindex="3"
                     class="mt-0.5"
                 />
                 <span>{{ marketingText }}</span>
@@ -131,7 +105,7 @@ defineOptions({
             <Button
                 type="submit"
                 class="mt-2 w-full"
-                tabindex="6"
+                tabindex="4"
                 :disabled="processing"
                 data-test="register-user-button"
             >

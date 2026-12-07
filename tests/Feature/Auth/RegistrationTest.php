@@ -37,3 +37,13 @@ test('пароль: от 8 символов и хотя бы одна цифра
     'без цифры' => 'password',
     'короче 8' => 'pass12',
 ]);
+
+test('регистрация в два поля: почта и пароль один раз, имя — из почты', function () {
+    $this->post(route('register.store'), [
+        'email' => 'anna.petrova@example.com',
+        'password' => 'password1',
+    ])->assertRedirect(config('fortify.home'));
+
+    $this->assertAuthenticated();
+    expect(auth()->user()->name)->toBe('anna.petrova');
+});
