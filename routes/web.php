@@ -184,6 +184,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('throttle:20,1')
             ->name('theme');
 
+        // Шаблон: оформление и раскладки разом, тоже только перепечатка
+        Route::post('{presentation}/template', [PresentationController::class, 'template'])
+            ->middleware('throttle:20,1')
+            ->name('template');
+
         // Открыть полную версию бесплатной презентации
         Route::post('{presentation}/unlock', [PresentationController::class, 'unlock'])
             ->middleware(['real', 'throttle:10,1'])

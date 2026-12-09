@@ -9,6 +9,7 @@ use App\Services\Deck\Icons;
 use App\Services\Deck\Illustrations;
 use App\Services\Deck\LayoutVariants;
 use App\Services\Deck\LayoutVariety;
+use App\Services\Deck\Templates;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -377,11 +378,12 @@ class PresentationPlanner
             // параллельно, и подпись в структуре должна совпадать
             $this->briefField($presentation, 'cover_scene')
                 ?? (is_string($data['cover_scene'] ?? null) ? $data['cover_scene'] : null),
+            Templates::coverPhoto($presentation->template),
         );
 
         // Раскладки пунктов и обложки — после картинок: слайду с картинкой
         // на половину остаётся только обычный список
-        $slides = LayoutVariants::assign($slides, (int) $presentation->id);
+        $slides = LayoutVariants::assign($slides, (int) $presentation->id, Templates::find($presentation->template));
 
         $sources = $this->sourcesSlide($presentation);
 

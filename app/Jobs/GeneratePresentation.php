@@ -8,6 +8,7 @@ use App\Models\Presentation;
 use App\Services\Claude\ClaudeException;
 use App\Services\Claude\PresentationPlanner;
 use App\Services\Deck\DeckRenderer;
+use App\Services\Deck\Templates;
 use App\Services\Images\Illustrator;
 use App\Services\Search\SourceCollector;
 use App\Services\Search\YandexSearch;
@@ -97,7 +98,10 @@ class GeneratePresentation implements ShouldQueue
                     // один, она хотя бы не будет ждать конца структуры
                     $presentation->refresh();
 
-                    if (Illustrator::enabled() && filled($presentation->brief['cover_scene'] ?? null)) {
+                    // Шаблон без фото на обложке — обложку не рисуем вовсе
+                    if (Illustrator::enabled()
+                        && Templates::coverPhoto($presentation->template)
+                        && filled($presentation->brief['cover_scene'] ?? null)) {
                         $presentation->update(['cover_image' => ['pending' => true]]);
                         IllustrateCover::dispatch($presentation);
                     }

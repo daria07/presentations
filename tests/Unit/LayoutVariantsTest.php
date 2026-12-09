@@ -118,3 +118,31 @@ test('маркеры: чаще номера, каждый третий слай�
 
     expect($markers)->toBe(['number', 'number', 'dot', 'number', 'number', 'dot']);
 });
+
+test('шаблон задаёт обложку, итог, раскладки и маркеры', function () {
+    $template = ['cover' => 'split', 'closing' => 'split', 'bullets' => ['columns'], 'marker' => 'dot'];
+    $slides = [
+        ['layout' => 'title', 'heading' => 'Тема', 'image' => ['side' => 'cover']],
+        ['layout' => 'bullets', 'heading' => 'a', 'bullets' => bulletsOf(3)],
+        ['layout' => 'bullets', 'heading' => 'b', 'bullets' => bulletsOf(3)],
+        ['layout' => 'closing', 'heading' => 'Итог', 'bullets' => bulletsOf(3)],
+    ];
+
+    $result = LayoutVariants::assign($slides, 0, $template);
+
+    expect($result[0]['variant'])->toBe('split')
+        ->and($result[3]['variant'])->toBe('split')
+        ->and(array_column(array_slice($result, 1, 2), 'variant'))->each->toBeIn(['columns', 'list'])
+        // «С точками» — чаще точки
+        ->and($result[1]['marker'])->toBe('dot');
+});
+
+test('обложка «без фото» прячет картинку, а без картинки фото-шаблон рисует без фото', function () {
+    expect(LayoutVariants::cover(['variant' => 'plain'], true))->toBe('plain')
+        ->and(LayoutVariants::cover(['variant' => 'center-plain'], true))->toBe('center')
+        ->and(LayoutVariants::hidesCoverPhoto(['variant' => 'center-plain']))->toBeTrue()
+        ->and(LayoutVariants::hidesCoverPhoto(['variant' => 'center']))->toBeFalse();
+
+    $noImage = LayoutVariants::assign([['layout' => 'title', 'heading' => 'Т']], 0, ['cover' => 'bottom']);
+    expect($noImage[0]['variant'])->toBe('plain');
+});

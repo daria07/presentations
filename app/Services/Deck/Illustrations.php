@@ -42,11 +42,13 @@ final class Illustrations
      * Проставляет слайдам поле image: ['scene' => …, 'side' => …].
      * Путь к файлу (path) появится позже, когда картинка нарисована.
      *
+     * $coverPhoto = false — шаблон без фото на обложке.
+     *
      * @param  array<int, array<string, mixed>>  $slides  слайды после нормализации,
      *                                                    с полями scene и illustrate
      * @return array<int, array<string, mixed>> те же слайды, с image и без scene/illustrate
      */
-    public static function plan(array $slides, int $slideCount, ?string $coverScene): array
+    public static function plan(array $slides, int $slideCount, ?string $coverScene, bool $coverPhoto = true): array
     {
         $chosen = self::choose($slides, self::target($slideCount));
 
@@ -55,7 +57,9 @@ final class Illustrations
         foreach ($slides as $index => $slide) {
             $scene = trim((string) ($slide['scene'] ?? ''));
 
-            if ($index === 0 && ($slide['layout'] ?? null) === 'title') {
+            if ($index === 0 && ($slide['layout'] ?? null) === 'title' && ! $coverPhoto) {
+                // Шаблон без фото на обложке — картинку не рисуем и не платим за неё
+            } elseif ($index === 0 && ($slide['layout'] ?? null) === 'title') {
                 $slide['image'] = [
                     'scene' => filled($coverScene) ? trim($coverScene) : self::fallbackScene($slide),
                     'side' => 'cover',

@@ -17,8 +17,10 @@ use App\Services\Billing\UnlockPresentation;
 use App\Services\Billing\UpdateOffer;
 use App\Services\Deck\DeckRenderer;
 use App\Services\Deck\Icons;
+use App\Services\Deck\LayoutVariants;
 use App\Services\Deck\Looks;
 use App\Services\Deck\SpeechRenderer;
+use App\Services\Deck\Templates;
 use App\Services\Images\Illustrator;
 use App\Services\Search\YandexSearch;
 use Illuminate\Http\JsonResponse;
@@ -131,6 +133,7 @@ class PresentationController extends Controller
             'presentation' => $this->detail($presentation),
             'themes' => Looks::themes(),
             'palettes' => Looks::palettes(),
+            'templates' => Templates::forUi(),
             'credits' => $request->user()->balance(),
             'trialAvailable' => ! $request->user()->trial_used,
             // Для подсказки на закрытых кнопках: «Открыть за 199 ₽»
@@ -160,7 +163,7 @@ class PresentationController extends Controller
         // ровно это, а не всегда кредит
         $spent = null;
 
-        $outcome = DB::transaction(function () use ($presentation, $user, $answers, &$spent): string {
+        $outcome = DB::transaction(function () use ($presentation, $user, $answers, $request, &$spent): string {
             $locked = Presentation::query()
                 ->whereKey($presentation->getKey())
                 ->lockForUpdate()
@@ -183,7 +186,12 @@ class PresentationController extends Controller
                 ])
                 ->all();
 
+            // Шаблон: тема и гамма из него, если человек не поменял их
+            // вручную после выбора шаблона (тогда пришли свои)
+            $template = Templates::find($request->input('template'));
+
             $locked->update([
+                'template' => $template !== null ? $request->input('template') : null,
                 'clarifications' => $clarifications,
                 'status' => PresentationStatus::Queued,
                 'error_message' => null,
@@ -378,6 +386,45 @@ class PresentationController extends Controller
         RenderPresentation::dispatch($presentation);
 
         return back();
+    }
+
+    /**
+     * Сменить шаблон у готовой презентации: тема, гамма, обложка, итог,
+     * раскладки пунктов и маркеры — как в шаблоне. Текст и картинки не
+     * меняются, перепечатывается только файл, поэтому бесплатно.
+     */
+    public function template(Request $request, Presentation $presentation): RedirectResponse|JsonResponse
+    {
+        $this->authorize('update', $presentation);
+
+        $request->validate([
+            'template' => ['required', 'string', 'in:'.implode(',', Templates::keys())],
+        ]);
+
+        if (! $presentation->isReady() || blank($presentation->outline['slides'] ?? null)) {
+            return back()->with('toast', [
+                'type' => 'info',
+                'message' => 'Сменить шаблон можно у готовой презентации.',
+            ]);
+        }
+
+        $key = (string) $request->input('template');
+        $template = (array) Templates::find($key);
+        $outline = $presentation->outline;
+        // Виды графиков не трогаем: их мог выбрать человек в редакторе
+        $outline['slides'] = LayoutVariants::assign($outline['slides'], (int) $presentation->id, $template, charts: false);
+
+        $presentation->update([
+            'template' => $key,
+            'theme' => $template['theme'],
+            'palette' => $template['palette'],
+            'outline' => $outline,
+            'status' => PresentationStatus::Generating,
+        ]);
+
+        RenderPresentation::dispatch($presentation);
+
+        return $request->expectsJson() ? response()->json(['ok' => true]) : back();
     }
 
     /**
@@ -767,6 +814,7 @@ class PresentationController extends Controller
             'fromText' => $presentation->hasSourceText(),
             'theme' => $presentation->theme ?? config('deck.default_theme'),
             'palette' => $presentation->palette ?? config('deck.default_palette'),
+            'template' => $presentation->template,
             'questions' => $presentation->status === PresentationStatus::Asking
                 ? $presentation->clarifications
                 : null,

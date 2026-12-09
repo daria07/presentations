@@ -2,6 +2,8 @@
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import DeckViewer from '@/components/DeckViewer.vue';
 import PresentationReview from '@/components/PresentationReview.vue';
+import TemplateCover from '@/components/TemplateCover.vue';
+import type { TemplateCard } from '@/components/TemplateCover.vue';
 import {
     Check,
     CheckCircle2,
@@ -99,6 +101,8 @@ type Presentation = {
     review: string | null;
     theme: string;
     palette: string;
+    /** Шаблон (config/deck.php → templates); null — оформление собрано вручную */
+    template: string | null;
     /** Пробная версия: водяной знак, действия закрыты до оплаты */
     locked: boolean;
 };
@@ -107,6 +111,7 @@ const props = defineProps<{
     presentation: Presentation;
     themes: Theme[];
     palettes: Palette[];
+    templates: TemplateCard[];
     /* Цена самой дешёвой покупки с учётом скидки, без «₽» */
     entryPrice: string;
 }>();
@@ -148,6 +153,26 @@ const palette = ref(
 const sending = ref(false);
 const formError = ref<string | null>(null);
 
+/*
+   Шаблон — тема, гамма и раскладки разом. На шаге вопросов выбран
+   первый; тема и гамма под ним остаются, их можно поменять вручную —
+   раскладки шаблона при этом сохранятся.
+*/
+const templateKey = ref<string | null>(
+    props.presentation.template ?? props.templates[0]?.key ?? null,
+);
+
+function pickTemplate(t: TemplateCard) {
+    templateKey.value = t.key;
+    theme.value = t.theme;
+    palette.value = t.palette;
+}
+
+if (!props.presentation.template && props.templates[0]) {
+    theme.value = props.templates[0].theme;
+    palette.value = props.templates[0].palette;
+}
+
 const allAnswered = computed(() =>
     (current.value.questions ?? []).every(
         (q, i) => answers.value[q.key ?? String(i)],
@@ -160,7 +185,12 @@ function submitAnswers() {
 
     router.post(
         `/presentations/${current.value.id}/answers`,
-        { answers: answers.value, theme: theme.value, palette: palette.value },
+        {
+            answers: answers.value,
+            theme: theme.value,
+            palette: palette.value,
+            template: templateKey.value,
+        },
         {
             onError: (errors) => {
                 formError.value =
@@ -428,6 +458,49 @@ function saveLook(themeKey: string, paletteKey: string) {
         .finally(() => {
             switching.value = null;
         });
+}
+
+/* ---------- Шаблон у готовой презентации ---------- */
+
+/*
+   Шаблон меняет не только цвета, но и раскладки слайдов, поэтому
+   сервер перекладывает слайды и перепечатывает файл — как со списком
+   источников: ждём файл и забираем свежий просмотр.
+*/
+const templatesOpen = ref(false);
+
+const currentTemplate = computed(
+    () => props.templates.find((t) => t.key === current.value.template) ?? null,
+);
+
+function applyTemplate(t: TemplateCard) {
+    templatesOpen.value = false;
+
+    if (t.key === current.value.template) return;
+
+    current.value = {
+        ...current.value,
+        template: t.key,
+        theme: t.theme,
+        palette: t.palette,
+    };
+
+    const token = decodeURIComponent(
+        document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '',
+    );
+
+    fetch(`/presentations/${current.value.id}/template`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-XSRF-TOKEN': token,
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ template: t.key }),
+    })
+        .then(() => waitForFile())
+        .catch(() => router.reload());
 }
 
 /* ---------- Слайд с источниками ---------- */
@@ -770,6 +843,36 @@ async function copyShare() {
             </div>
 
             <div class="space-y-4 border-t pt-6">
+                <div v-if="templates.length" class="space-y-2">
+                    <p class="font-medium">Шаблон</p>
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        <button
+                            v-for="t in templates"
+                            :key="t.key"
+                            type="button"
+                            class="cursor-pointer rounded-lg border-2 p-1.5 text-left transition-colors"
+                            :class="
+                                templateKey === t.key
+                                    ? 'border-foreground'
+                                    : 'hover:border-foreground/30 border-transparent'
+                            "
+                            @click="pickTemplate(t)"
+                        >
+                            <TemplateCover :template="t" />
+                            <span
+                                class="mt-1.5 block px-0.5 text-sm font-medium"
+                            >
+                                {{ t.name }}
+                            </span>
+                            <span
+                                class="text-muted-foreground block px-0.5 text-xs"
+                            >
+                                {{ t.note }}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
                 <div class="space-y-2">
                     <p class="font-medium">Тема</p>
                     <div class="flex flex-wrap gap-2">
@@ -1159,6 +1262,46 @@ async function copyShare() {
                     </DropdownMenuContent>
                 </DropdownMenu>
 
+                <Dialog v-model:open="templatesOpen">
+                    <DialogContent class="sm:max-w-3xl">
+                        <DialogHeader>
+                            <DialogTitle>Шаблоны</DialogTitle>
+                            <DialogDescription>
+                                Шаблон меняет оформление и раскладку слайдов.
+                                Текст и картинки остаются как есть.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div
+                            class="grid max-h-[70vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3"
+                        >
+                            <button
+                                v-for="t in templates"
+                                :key="t.key"
+                                type="button"
+                                class="cursor-pointer rounded-lg border-2 p-1.5 text-left transition-colors"
+                                :class="
+                                    current.template === t.key
+                                        ? 'border-foreground'
+                                        : 'hover:border-foreground/30 border-transparent'
+                                "
+                                @click="applyTemplate(t)"
+                            >
+                                <TemplateCover :template="t" />
+                                <span
+                                    class="mt-1.5 block px-0.5 text-sm font-medium"
+                                >
+                                    {{ t.name }}
+                                </span>
+                                <span
+                                    class="text-muted-foreground block px-0.5 text-xs"
+                                >
+                                    {{ t.note }}
+                                </span>
+                            </button>
+                        </div>
+                    </DialogContent>
+                </Dialog>
+
                 <Dialog v-model:open="removing">
                     <DialogContent>
                         <DialogHeader>
@@ -1274,6 +1417,38 @@ async function copyShare() {
                 <!-- Оформление меняется бесплатно: структура уже готова,
                      перепечатывается только файл -->
                 <aside class="flex w-full flex-none flex-col gap-6 lg:w-56">
+                    <div v-if="templates.length" class="space-y-2">
+                        <p
+                            class="text-muted-foreground text-xs tracking-wide uppercase"
+                        >
+                            Шаблон
+                        </p>
+                        <button
+                            type="button"
+                            class="border-border hover:border-foreground/40 w-full cursor-pointer rounded-lg border p-1.5 text-left transition-colors"
+                            @click="templatesOpen = true"
+                        >
+                            <TemplateCover
+                                v-if="currentTemplate"
+                                :template="currentTemplate"
+                            />
+                            <span
+                                class="block px-1 pt-1.5 pb-0.5 text-sm font-medium"
+                            >
+                                {{
+                                    currentTemplate
+                                        ? currentTemplate.name
+                                        : 'Выбрать шаблон'
+                                }}
+                            </span>
+                            <span
+                                class="text-muted-foreground block px-1 pb-0.5 text-xs"
+                            >
+                                Все шаблоны →
+                            </span>
+                        </button>
+                    </div>
+
                     <div class="space-y-2">
                         <p
                             class="text-muted-foreground text-xs tracking-wide uppercase"

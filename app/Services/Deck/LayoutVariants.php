@@ -27,6 +27,13 @@ final class LayoutVariants
 
     public const COVERS_PLAIN = ['plain', 'center'];
 
+    /**
+     * Обложки шаблонов «без фото»: фото на обложке есть (нарисовано
+     * или осталось от другого шаблона), но не показывается. plain —
+     * название слева, center-plain — по центру.
+     */
+    public const COVERS_HIDE_PHOTO = ['plain', 'center-plain'];
+
     /** Итоговый слайд: тезисы в ряд или списком рядом с выводом (фон всегда как у обложки) */
     public const CLOSINGS = ['dark', 'split'];
 
@@ -45,7 +52,7 @@ final class LayoutVariants
      */
     public static function all(): array
     {
-        return array_values(array_unique([...self::BULLETS, ...self::COVERS_PHOTO, ...self::COVERS_PLAIN, ...self::CLOSINGS]));
+        return array_values(array_unique([...self::BULLETS, ...self::COVERS_PHOTO, ...self::COVERS_PLAIN, ...self::COVERS_HIDE_PHOTO, ...self::CLOSINGS]));
     }
 
     /**
@@ -76,9 +83,25 @@ final class LayoutVariants
     public static function cover(array $slide, bool $hasImage): string
     {
         $variant = $slide['variant'] ?? null;
+
+        // Обложка без фото, даже если фото есть
+        if (in_array($variant, self::COVERS_HIDE_PHOTO, true)) {
+            return $variant === 'plain' ? 'plain' : 'center';
+        }
+
         $allowed = $hasImage ? self::COVERS_PHOTO : self::COVERS_PLAIN;
 
         return in_array($variant, $allowed, true) ? $variant : $allowed[0];
+    }
+
+    /**
+     * Прятать ли фото обложки: шаблон или человек выбрали обложку без фото.
+     *
+     * @param  array<string, mixed>  $slide
+     */
+    public static function hidesCoverPhoto(array $slide): bool
+    {
+        return in_array($slide['variant'] ?? null, self::COVERS_HIDE_PHOTO, true);
     }
 
     /**
@@ -103,11 +126,19 @@ final class LayoutVariants
      * $seed — номер презентации: у двух презентаций с одинаковой
      * структурой раскладки разные, у одной и той же — всегда те же.
      *
+     * $template — шаблон (Templates::find): задаёт обложку, итог,
+     * допустимые раскладки и маркеры. $charts = false — виды графиков
+     * не трогать (смена шаблона у готовой презентации).
+     *
      * @param  array<int, array<string, mixed>>  $slides
+     * @param  array<string, mixed>|null  $template
      * @return array<int, array<string, mixed>>
      */
-    public static function assign(array $slides, int $seed): array
+    public static function assign(array $slides, int $seed, ?array $template = null, bool $charts = true): array
     {
+        $allowed = is_array($template['bullets'] ?? null) ? $template['bullets'] : self::BULLETS;
+        $dotsFirst = ($template['marker'] ?? null) === 'dot';
+
         $used = array_fill_keys(self::BULLETS, 0);
         $previous = null;
         $listCount = 0;
@@ -115,6 +146,21 @@ final class LayoutVariants
         foreach ($slides as $i => $slide) {
             $layout = $slide['layout'] ?? null;
             $hasImage = filled($slide['image'] ?? null);
+
+            if ($layout === 'title' && $template !== null) {
+                // Шаблон задаёт обложку. Фото не нарисовалось — рисуем
+                // её без фото, но в том же духе: по центру или слева
+                $cover = Templates::coverVariant($template);
+
+                $slides[$i]['variant'] = match (true) {
+                    ($template['cover'] ?? null) === 'center-plain' => 'center-plain',
+                    $cover === 'plain' => 'plain',
+                    ! $hasImage => $cover === 'center' ? 'center' : 'plain',
+                    default => $cover,
+                };
+
+                continue;
+            }
 
             if ($layout === 'title') {
                 $options = $hasImage ? self::COVERS_PHOTO : self::COVERS_PLAIN;
@@ -129,6 +175,10 @@ final class LayoutVariants
                 continue;
             }
 
+            if ($layout === 'chart' && ! $charts) {
+                continue;
+            }
+
             if ($layout === 'chart' && is_array($slide['chart'] ?? null)) {
                 $slides[$i]['chart'] = self::chartType($slide['chart'], $seed, $i);
 
@@ -136,7 +186,9 @@ final class LayoutVariants
             }
 
             if ($layout === 'closing') {
-                $slides[$i]['variant'] = self::CLOSINGS[self::hash($seed, $i) % count(self::CLOSINGS)];
+                $slides[$i]['variant'] = in_array($template['closing'] ?? null, self::CLOSINGS, true)
+                    ? $template['closing']
+                    : self::CLOSINGS[self::hash($seed, $i) % count(self::CLOSINGS)];
 
                 continue;
             }
@@ -151,11 +203,16 @@ final class LayoutVariants
 
             // Маркеры пунктов: по умолчанию номера, каждый третий слайд
             // с пунктами — точки (значки ставит модель, и их ещё меньше)
-            $slides[$i]['marker'] = ($listCount + $seed) % 3 === 2 ? 'dot' : 'number';
+            // (у шаблона «с точками» — наоборот: точки, каждый третий — номера)
+            $third = ($listCount + $seed) % 3 === 2;
+            $slides[$i]['marker'] = $third !== $dotsFirst ? 'dot' : 'number';
             $listCount++;
 
             $bullets = $slide['bullets'] ?? [];
-            $options = self::eligible(is_array($bullets) ? $bullets : []);
+            $options = array_values(array_intersect(
+                self::eligible(is_array($bullets) ? $bullets : []),
+                [...$allowed, 'list'],
+            ));
 
             // Не повторяем раскладку предыдущего списка, если есть из чего выбрать
             if (count($options) > 1 && $previous !== null) {

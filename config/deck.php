@@ -216,6 +216,93 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Шаблоны: готовые сочетания
+    |--------------------------------------------------------------------------
+    | Шаблон — это тема и гамма плюс то, что иначе выбиралось бы случайно
+    | (LayoutVariants): вид обложки, вид итога, какие раскладки пунктов
+    | встречаются и какими маркерами. Каждый шаблон — со своей обложкой,
+    | поэтому шесть видов обложки дают шесть узнаваемых шаблонов.
+    |
+    | cover: photo | split | bottom | center — с фото;
+    |        plain | center-plain — без фото (обложку не рисуем вовсе).
+    | bullets: раскладки пунктов, из которых выбираем (list — всегда запас).
+    | marker: number — чаще номера; dot — чаще точки.
+    */
+
+    'default_template' => 'business',
+
+    'templates' => [
+
+        'business' => [
+            'name' => 'Деловой',
+            'note' => 'Фото на обложке, строгие списки',
+            'theme' => 'precise',
+            'palette' => 'fog',
+            'cover' => 'photo',
+            'closing' => 'dark',
+            'bullets' => ['list', 'columns', 'numbered'],
+            'marker' => 'number',
+        ],
+
+        'analytics' => [
+            'name' => 'Аналитика',
+            'note' => 'Обложка пополам, колонки и цифры',
+            'theme' => 'precise',
+            'palette' => 'lagoon',
+            'cover' => 'split',
+            'closing' => 'split',
+            'bullets' => ['columns', 'numbered', 'list'],
+            'marker' => 'dot',
+        ],
+
+        'magazine' => [
+            'name' => 'Журнал',
+            'note' => 'Название поверх фото, крупные акценты',
+            'theme' => 'bold',
+            'palette' => 'wine',
+            'cover' => 'bottom',
+            'closing' => 'dark',
+            'bullets' => ['lead', 'cards', 'list'],
+            'marker' => 'number',
+        ],
+
+        'atmosphere' => [
+            'name' => 'Атмосфера',
+            'note' => 'Тёмное фото и название по центру',
+            'theme' => 'soft',
+            'palette' => 'night',
+            'cover' => 'center',
+            'closing' => 'split',
+            'bullets' => ['list', 'columns', 'cards'],
+            'marker' => 'dot',
+        ],
+
+        'minimal' => [
+            'name' => 'Минимализм',
+            'note' => 'Без фото на обложке, только текст',
+            'theme' => 'precise',
+            'palette' => 'graphite',
+            'cover' => 'plain',
+            'closing' => 'dark',
+            'bullets' => ['list', 'numbered', 'columns'],
+            'marker' => 'number',
+        ],
+
+        'academic' => [
+            'name' => 'Академический',
+            'note' => 'Название по центру, спокойный тон',
+            'theme' => 'soft',
+            'palette' => 'sage',
+            'cover' => 'center-plain',
+            'closing' => 'split',
+            'bullets' => ['list', 'numbered', 'cards'],
+            'marker' => 'number',
+        ],
+
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Где хранить готовые файлы
     |--------------------------------------------------------------------------
     */

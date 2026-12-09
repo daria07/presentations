@@ -38,13 +38,14 @@ use Illuminate\Support\Str;
  * @property Carbon|null $unlocked_at
  * @property Carbon|null $generation_started_at
  * @property Carbon|null $generation_finished_at
+ * @property string|null $template
  * @property int $edits_count
  * @property Carbon|null $edited_at
  */
 #[Fillable([
     'user_id', 'title', 'topic', 'source_text', 'slide_count',
     'clarifications', 'brief', 'sources', 'cover_image', 'outline', 'status',
-    'file_path', 'file_format', 'theme', 'palette', 'generated_at', 'generation_started_at', 'generation_finished_at', 'unlocked_at', 'paid_with', 'error_message',
+    'file_path', 'file_format', 'theme', 'palette', 'template', 'generated_at', 'generation_started_at', 'generation_finished_at', 'unlocked_at', 'paid_with', 'error_message',
     'rating', 'review', 'reviewed_at',
 ])]
 class Presentation extends Model

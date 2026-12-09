@@ -284,6 +284,8 @@ const COVER_PHOTO_VARIANTS: VariantOption[] = [
     { key: 'split', name: 'Пополам: название и фото' },
     { key: 'bottom', name: 'Фото на фоне, название внизу' },
     { key: 'center', name: 'Фото затемнено, название по центру' },
+    { key: 'plain', name: 'Без фото, название слева' },
+    { key: 'center-plain', name: 'Без фото, название по центру' },
 ];
 
 const COVER_PLAIN_VARIANTS: VariantOption[] = [

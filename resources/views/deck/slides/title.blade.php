@@ -3,7 +3,8 @@
 {{-- Обложка без украшений: заголовок и без того занимает её целиком,
      а узор и круги начинали спорить с длинным названием.
      Класс slide--bare гасит декоративные ::before и ::after. --}}
-@php($image = filled($slide['image']['src'] ?? null) ? $slide['image'] : null)
+{{-- Шаблон «без фото» прячет картинку обложки, даже если она нарисована --}}
+@php($image = filled($slide['image']['src'] ?? null) && ! LayoutVariants::hidesCoverPhoto($slide) ? $slide['image'] : null)
 
 {{-- Раскладка обложки (LayoutVariants::cover):
      с картинкой — photo (фото во весь слайд, затемнение слева, под
