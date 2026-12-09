@@ -115,6 +115,37 @@ const root = ref<HTMLDivElement | null>(null);
 */
 const presenting = ref(false);
 
+/*
+   Safari до 16.4 знает полноэкранный режим только под приставкой
+   webkit — без неё кнопка там просто растягивала просмотр по окну.
+*/
+type WebkitDocument = Document & {
+    webkitFullscreenElement?: Element | null;
+    webkitExitFullscreen?: () => Promise<void> | void;
+};
+type WebkitElement = HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+const fullscreenElement = () =>
+    document.fullscreenElement ??
+    (document as WebkitDocument).webkitFullscreenElement ??
+    null;
+
+async function enterFullscreen(element: HTMLElement | null) {
+    const el = element as WebkitElement | null;
+
+    if (el?.requestFullscreen) return el.requestFullscreen();
+    if (el?.webkitRequestFullscreen) return el.webkitRequestFullscreen();
+}
+
+async function exitFullscreen() {
+    const doc = document as WebkitDocument;
+
+    if (document.exitFullscreen) return document.exitFullscreen();
+    if (doc.webkitExitFullscreen) return doc.webkitExitFullscreen();
+}
+
 async function present() {
     if (presenting.value || failed.value) return;
 
@@ -123,7 +154,7 @@ async function present() {
     emit('present');
 
     try {
-        await root.value?.requestFullscreen?.();
+        await enterFullscreen(root.value);
     } catch {
         // Браузер отказал — остаёмся в режиме поверх страницы
     }
@@ -137,8 +168,8 @@ async function stopPresenting() {
 
     presenting.value = false;
 
-    if (document.fullscreenElement) {
-        await document.exitFullscreen().catch(() => undefined);
+    if (fullscreenElement()) {
+        await Promise.resolve(exitFullscreen()).catch(() => undefined);
     }
 
     await nextTick();
@@ -148,7 +179,7 @@ async function stopPresenting() {
 /* Esc в настоящем полноэкранном режиме обрабатывает сам браузер:
    узнаём о выходе по событию */
 function onFullscreenChange() {
-    if (!document.fullscreenElement && presenting.value) {
+    if (!fullscreenElement() && presenting.value) {
         presenting.value = false;
         nextTick(fit);
     } else {
@@ -514,6 +545,7 @@ onMounted(() => {
     window.addEventListener('resize', fit);
     document.addEventListener('keydown', keys);
     document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 });
 
 onBeforeUnmount(() => {
@@ -521,6 +553,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('resize', fit);
     document.removeEventListener('keydown', keys);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
+    document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
 });
 </script>
 

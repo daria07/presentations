@@ -13,6 +13,8 @@ void createInertiaApp({
     layout: (name) => {
         switch (true) {
             case name === 'Welcome':
+            // Показ по публичной ссылке — без меню и шапки сайта
+            case name === 'presentations/Public':
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;

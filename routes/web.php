@@ -66,6 +66,13 @@ Route::get('pricing', [LegalController::class, 'pricing'])->name('legal.pricing'
 Route::get('p/{token}', [PublicPresentationController::class, 'show'])
     ->middleware('throttle:60,1')
     ->name('presentations.public');
+Route::get('p/{token}/slides', [PublicPresentationController::class, 'slides'])
+    ->middleware('throttle:60,1')
+    ->name('presentations.public.slides');
+// Смотрелка PDF запрашивает файл кусками — лимит щедрее
+Route::get('p/{token}/pdf', [PublicPresentationController::class, 'pdf'])
+    ->middleware('throttle:300,1')
+    ->name('presentations.public.pdf');
 
 // Отписка от писем о новостях: по подписанной ссылке из письма, без входа.
 // POST — и кнопка на странице, и «Отписаться» в почтовом клиенте
