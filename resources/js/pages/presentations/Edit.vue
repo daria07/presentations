@@ -53,6 +53,8 @@ type Slide = {
     sources?: Source[];
     /** Скрыт со страницы презентации: в просмотр и PDF не попадает */
     hidden?: boolean;
+    /** Раскладка внутри вёрстки (LayoutVariants): только пункты и обложка */
+    variant?: string | null;
 };
 
 const props = defineProps<{
@@ -245,6 +247,58 @@ const usesStats = (layout: string) =>
 const usesQuote = (layout: string) => layout === 'quote';
 
 const usesSources = (layout: string) => layout === 'sources';
+
+/*
+   Раскладки — как в LayoutVariants на сервере. У пунктов раскладка
+   рассчитана на число пунктов: если не помещается, сервер нарисует
+   обычный список, поэтому такие варианты здесь неактивны. Слайду
+   с картинкой на половину остаётся только список.
+*/
+type VariantOption = { key: string; name: string; fits?: [number, number] };
+
+const BULLET_VARIANTS: VariantOption[] = [
+    { key: 'list', name: 'Список' },
+    { key: 'cards', name: 'Карточки', fits: [2, 6] },
+    { key: 'columns', name: 'Колонки', fits: [2, 4] },
+    { key: 'numbered', name: 'Два столбца с номерами', fits: [4, 6] },
+    { key: 'lead', name: 'Главный пункт крупно', fits: [3, 5] },
+];
+
+const COVER_PHOTO_VARIANTS: VariantOption[] = [
+    { key: 'photo', name: 'Фото на фоне, название слева' },
+    { key: 'split', name: 'Пополам: название и фото' },
+    { key: 'bottom', name: 'Фото на фоне, название внизу' },
+];
+
+const COVER_PLAIN_VARIANTS: VariantOption[] = [
+    { key: 'plain', name: 'Название слева' },
+    { key: 'center', name: 'Название по центру' },
+];
+
+const variantOptions = (slide: Slide): VariantOption[] => {
+    if (slide.layout === 'title') {
+        return hasImage(slide) ? COVER_PHOTO_VARIANTS : COVER_PLAIN_VARIANTS;
+    }
+
+    if (slide.layout === 'bullets' && !hasImage(slide)) {
+        return BULLET_VARIANTS;
+    }
+
+    return [];
+};
+
+const variantFits = (slide: Slide, option: VariantOption) =>
+    !option.fits ||
+    (slide.bullets.length >= option.fits[0] &&
+        slide.bullets.length <= option.fits[1]);
+
+/* Текущая раскладка, как её нарисует сервер */
+const currentVariant = (slide: Slide): string => {
+    const options = variantOptions(slide);
+    const found = options.find((o) => o.key === slide.variant);
+
+    return found && variantFits(slide, found) ? found.key : options[0].key;
+};
 
 /* ---------- Операции над слайдами ---------- */
 
@@ -577,6 +631,27 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                                 <Trash2 class="size-4" />
                             </Button>
                         </div>
+                    </Field>
+
+                    <Field
+                        v-if="variantOptions(slides[active]).length"
+                        label="Раскладка"
+                    >
+                        <SelectNative
+                            :model-value="currentVariant(slides[active])"
+                            @update:model-value="
+                                slides[active].variant = String($event)
+                            "
+                        >
+                            <option
+                                v-for="o in variantOptions(slides[active])"
+                                :key="o.key"
+                                :value="o.key"
+                                :disabled="!variantFits(slides[active], o)"
+                            >
+                                {{ o.name }}
+                            </option>
+                        </SelectNative>
                     </Field>
 
                     <Field label="Заголовок">

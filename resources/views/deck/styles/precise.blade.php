@@ -72,3 +72,10 @@
     /* Картинка на половину слайда: скругление в характере темы */
     .slide.slide--image-right .slide-image,
     .slide.slide--image-left .slide-image { border-radius: 0; }
+
+    /* Раскладки пунктов: прямые углы и тонкие рамки вместо заливки */
+    .card { border-radius: 0; background: transparent; border: 0.21mm solid var(--rule); }
+    .column { border-left-width: 0.21mm; }
+    .column-num { font-weight: 700; font-size: 30pt; }
+    .numbered-num { font-weight: 700; }
+    .lead-card { border-radius: 0; }

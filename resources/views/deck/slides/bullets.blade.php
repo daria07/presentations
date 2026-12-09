@@ -1,39 +1,121 @@
 @use(App\Services\Deck\Icons)
+@use(App\Services\Deck\LayoutVariants)
 
 @php($image = filled($slide['image']['src'] ?? null) ? $slide['image'] : null)
 @php($side = ($slide['image']['side'] ?? 'right') === 'left' ? 'left' : 'right')
+@php($bullets = $slide['bullets'] ?? [])
+{{-- Раскладка пунктов (LayoutVariants). С картинкой на половину слайда
+     места хватает только на обычный список, поэтому там она не действует.
+     Старые презентации без поля variant остаются списком. --}}
+@php($variant = $image ? 'list' : LayoutVariants::bullets($slide))
 
-<div @class(['slide', "slide--image-{$side}" => $image])>
+{{-- Значок пункта: иконка, если модель подобрала подходящую, иначе номер.
+     Иконка говорит о смысле, номер — только о порядке. --}}
+@php($mark = function (array $b, int $n, string $extra = '') {
+    $class = trim('bullet-mark '.$extra);
+
+    return Icons::has($b['icon'] ?? null)
+        ? '<div class="'.$class.' bullet-mark--icon">'.Icons::svg($b['icon'], '4.4mm').'</div>'
+        : '<div class="'.$class.'">'.($n + 1).'</div>';
+})
+
+<div @class(['slide', "slide--image-{$side}" => $image, "slide--bullets-{$variant}"])>
     @if ($image)
         @include('deck.partials.image', ['image' => $image])
     @endif
-    <div class="head">
-        <h2>{{ $slide['heading'] }}</h2>
-        @if (filled($slide['subheading'] ?? null))
-            <p class="subheading">{{ $slide['subheading'] }}</p>
-        @endif
-    </div>
-    <div class="body">
-        <div class="bullets">
-            @foreach ($slide['bullets'] ?? [] as $n => $b)
-                <div class="bullet">
-                    {{-- Иконка говорит о смысле, номер — только о порядке.
-                         Если модель подобрала подходящую, она полезнее. --}}
-                    @if (Icons::has($b['icon'] ?? null))
-                        <div class="bullet-mark bullet-mark--icon">
-                            {!! Icons::svg($b['icon'], '4.4mm') !!}
-                        </div>
-                    @else
-                        <div class="bullet-mark">{{ $n + 1 }}</div>
-                    @endif
 
-                    <div>
-                        <div class="bullet-title">{{ $b['title'] }}</div>
-                        <div class="bullet-text">{{ $b['text'] }}</div>
-                    </div>
+    @if ($variant === 'lead' && count($bullets) > 1)
+        {{-- Главный пункт — плашкой слева, остальные списком справа --}}
+        <div class="lead">
+            <div class="lead-main">
+                <div class="lead-head">
+                    <h2>{{ $slide['heading'] }}</h2>
+                    @if (filled($slide['subheading'] ?? null))
+                        <p class="subheading">{{ $slide['subheading'] }}</p>
+                    @endif
                 </div>
-            @endforeach
+                <div class="lead-card">
+                    <div class="lead-card-num">01</div>
+                    <div class="lead-card-title">{{ $bullets[0]['title'] }}</div>
+                    <div class="lead-card-text">{{ $bullets[0]['text'] }}</div>
+                </div>
+            </div>
+            <div class="lead-rest">
+                @foreach (array_slice($bullets, 1) as $n => $b)
+                    <div class="lead-item">
+                        {!! $mark($b, $n + 1) !!}
+                        <div>
+                            <div class="bullet-title">{{ $b['title'] }}</div>
+                            <div class="bullet-text">{{ $b['text'] }}</div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
         </div>
-    </div>
+    @else
+        <div class="head">
+            <h2>{{ $slide['heading'] }}</h2>
+            @if (filled($slide['subheading'] ?? null))
+                <p class="subheading">{{ $slide['subheading'] }}</p>
+            @endif
+        </div>
+        <div class="body">
+            @switch($variant)
+                @case('cards')
+                    {{-- Карточки сеткой: 2 в ряд для 2 и 4 пунктов, 3 — для остальных --}}
+                    <div @class(['cards', 'cards--three' => ! in_array(count($bullets), [2, 4], true)])>
+                        @foreach ($bullets as $n => $b)
+                            <div class="card">
+                                {!! $mark($b, $n) !!}
+                                <div class="bullet-title">{{ $b['title'] }}</div>
+                                <div class="bullet-text">{{ $b['text'] }}</div>
+                            </div>
+                        @endforeach
+                    </div>
+                    @break
+
+                @case('columns')
+                    {{-- Колонки в один ряд с крупным номером сверху --}}
+                    <div class="columns">
+                        @foreach ($bullets as $n => $b)
+                            <div class="column">
+                                <div class="column-num">{{ str_pad((string) ($n + 1), 2, '0', STR_PAD_LEFT) }}</div>
+                                <div class="bullet-title">{{ $b['title'] }}</div>
+                                <div class="bullet-text">{{ $b['text'] }}</div>
+                            </div>
+                        @endforeach
+                    </div>
+                    @break
+
+                @case('numbered')
+                    {{-- Два столбца пунктов с крупными номерами --}}
+                    <div class="numbered">
+                        @foreach ($bullets as $n => $b)
+                            <div class="numbered-item">
+                                <div class="numbered-num">{{ $n + 1 }}</div>
+                                <div>
+                                    <div class="bullet-title">{{ $b['title'] }}</div>
+                                    <div class="bullet-text">{{ $b['text'] }}</div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                    @break
+
+                @default
+                    <div class="bullets">
+                        @foreach ($bullets as $n => $b)
+                            <div class="bullet">
+                                {!! $mark($b, $n) !!}
+                                <div>
+                                    <div class="bullet-title">{{ $b['title'] }}</div>
+                                    <div class="bullet-text">{{ $b['text'] }}</div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+            @endswitch
+        </div>
+    @endif
     <div class="pageno">{{ $index + 1 }} / {{ $total }}</div>
 </div>

@@ -117,3 +117,13 @@
 
     .bignum-value { font-size: 140pt; font-weight: 800; letter-spacing: -0.05em; }
     .quote-text { font-size: 24pt; font-weight: 700; letter-spacing: -0.01em; }
+
+    /* Раскладки пунктов: карточки с тенью и крупные скругления */
+    .card {
+        border-radius: 3.8mm;
+        background: var(--paper);
+        box-shadow: 0 2.1mm 6.4mm rgba(16, 19, 25, .08);
+    }
+    .lead-card { border-radius: 3.8mm; }
+    .column-num { font-size: 36pt; }
+    .numbered-num { font-size: 28pt; }

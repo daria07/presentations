@@ -6,6 +6,7 @@ use App\Models\ApiCall;
 use App\Models\Presentation;
 use App\Services\Deck\Icons;
 use App\Services\Deck\Illustrations;
+use App\Services\Deck\LayoutVariants;
 use App\Services\Deck\LayoutVariety;
 use Illuminate\Support\Facades\Log;
 
@@ -353,6 +354,10 @@ class PresentationPlanner
             $this->briefField($presentation, 'cover_scene')
                 ?? (is_string($data['cover_scene'] ?? null) ? $data['cover_scene'] : null),
         );
+
+        // Раскладки пунктов и обложки — после картинок: слайду с картинкой
+        // на половину остаётся только обычный список
+        $slides = LayoutVariants::assign($slides, (int) $presentation->id);
 
         $sources = $this->sourcesSlide($presentation);
 

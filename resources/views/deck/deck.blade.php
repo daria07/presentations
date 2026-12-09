@@ -214,6 +214,138 @@
         max-width: 82%;
     }
 
+    /* ---------- раскладки пунктов (LayoutVariants) ----------
+
+       Тот же заголовок и те же пункты, другая композиция — чтобы
+       десять слайдов со списками не выглядели одним слайдом. Классы
+       свои (cards, columns…), а не .bullets/.bullet: темы настраивают
+       .bullet под строку списка, и в карточке эти правила мешали бы.
+       Шрифты заголовка и текста пункта общие (.bullet-title/-text),
+       поэтому характер темы сохраняется. */
+
+    /* Карточки сеткой */
+    .cards {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6mm;
+        padding-top: 1mm;
+    }
+    .cards--three { grid-template-columns: 1fr 1fr 1fr; }
+    .card {
+        display: flex;
+        flex-direction: column;
+        padding: 7mm 7mm 8mm;
+        border-radius: 3mm;
+        background: var(--accent-soft);
+        min-width: 0;
+    }
+    .card .bullet-mark { margin: 0 0 5mm; }
+    .card .bullet-text { max-width: none; }
+    /* Шесть карточек в два ряда: компактнее */
+    .cards:has(> .card:nth-child(5)) { gap: 4.5mm; }
+    .cards:has(> .card:nth-child(5)) .card { padding: 5.5mm 6mm 6mm; }
+    .cards:has(> .card:nth-child(5)) .bullet-mark { margin-bottom: 3.5mm; }
+
+    /* Колонки в один ряд */
+    .columns { display: flex; gap: 0; padding-top: 3mm; }
+    .column {
+        flex: 1;
+        min-width: 0;
+        padding: 0 8mm;
+        border-left: 0.4mm solid var(--rule);
+    }
+    .column:first-child { padding-left: 0; border-left: 0; }
+    .column:last-child { padding-right: 0; }
+    .column-num {
+        font-family: var(--font-display), sans-serif;
+        font-size: 34pt;
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        color: var(--accent);
+        margin-bottom: 7mm;
+        font-variant-numeric: tabular-nums;
+    }
+    .column .bullet-title { margin-bottom: 2.5mm; }
+    .column .bullet-text { max-width: none; }
+
+    /* Два столбца с крупными номерами */
+    .numbered {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 14mm;
+        row-gap: 8mm;
+        padding-top: 2mm;
+    }
+    .numbered:has(> :nth-child(5)) { row-gap: 5.5mm; }
+    .numbered-item { display: flex; gap: 5mm; align-items: flex-start; min-width: 0; }
+    .numbered-item > :last-child { flex: 1; min-width: 0; }
+    .numbered-num {
+        flex: none;
+        width: 11mm;
+        font-family: var(--font-display), sans-serif;
+        font-size: 26pt;
+        font-weight: 800;
+        line-height: 0.95;
+        color: var(--accent);
+        font-variant-numeric: tabular-nums;
+    }
+    .numbered .bullet-text { max-width: none; }
+
+    /* Главный пункт плашкой слева, остальные — справа */
+    .slide--bullets-lead { padding-top: 16mm; padding-bottom: 16mm; }
+    .lead { flex: 1; display: flex; gap: 14mm; min-height: 0; }
+    .lead-main { flex: 0 0 46%; display: flex; flex-direction: column; gap: 9mm; min-width: 0; }
+    .lead-head h2 { max-width: 100%; font-size: 24pt; }
+    .lead-head .subheading { max-width: 100%; }
+    .lead-card {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        padding: 9mm;
+        border-radius: 3mm;
+        background: var(--cover-bg);
+        color: var(--cover-ink);
+    }
+    /* Номер сверху, текст снизу — плашка не выглядит пустой */
+    .lead-card-num {
+        margin-bottom: auto;
+        font-family: var(--font-display), sans-serif;
+        font-size: 40pt;
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        color: var(--cover-accent);
+        opacity: .85;
+    }
+    .lead-card-title {
+        font-family: var(--font-display), sans-serif;
+        font-size: 17pt;
+        font-weight: 700;
+        line-height: 1.2;
+        color: var(--cover-title);
+        margin-bottom: 3mm;
+    }
+    .lead-card-text {
+        font-size: 12pt;
+        line-height: 1.5;
+        color: color-mix(in srgb, var(--cover-ink) 85%, var(--cover-bg));
+    }
+    .lead-rest {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 8mm;
+        padding-bottom: 6mm;
+    }
+    .lead-rest:has(> :nth-child(4)) { gap: 5mm; }
+    .lead-item { display: flex; gap: 5mm; align-items: flex-start; }
+    .lead-item > :last-child { flex: 1; min-width: 0; }
+    .lead-item .bullet-text { max-width: none; }
+
     /* ---------- stats ---------- */
 
     .stats { display: flex; gap: 8mm; }
@@ -569,6 +701,53 @@
     /* Мягкая тень — страховка, если светлый кусок фото всё же под буквами */
     .slide.slide--cover-photo h1 { max-width: 62%; color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, .45); }
     .slide.slide--cover-photo .subheading { max-width: 55%; color: rgba(255, 255, 255, .86); text-shadow: 0 1px 10px rgba(0, 0, 0, .5); }
+
+    /*
+       Обложка пополам: название на цветной подложке слева, фото
+       справа в край. Фото кадрируем со смещением вправо: картинки
+       обложки рисуются с героем справа, под название слева.
+    */
+    .slide.slide--cover-split { padding-right: {{ $width * 0.46 + 14 }}mm; }
+    .slide.slide--cover-split .slide-image {
+        top: 0; bottom: 0; right: 0; left: auto;
+        width: {{ $width * 0.46 }}mm;
+        height: 100%;
+        border-radius: 0;
+    }
+    .slide.slide--cover-split .slide-image img { object-position: 88% 50%; }
+    .slide.slide--cover-split h1 { max-width: 100%; font-size: 36pt; overflow-wrap: break-word; }
+    .slide.slide--cover-split .subheading { max-width: 100%; }
+    .slide.slide--cover-split h1 { color: var(--cover-ink); }
+    .slide.slide--cover-split .slide-image-note { z-index: 1; }
+
+    /*
+       Обложка-плакат: фото во весь слайд, название внизу на затемнении
+       снизу вверх — сюжет картинки остаётся открытым сверху.
+    */
+    .slide.slide--cover-bottom { color: #fff; justify-content: flex-end; padding-bottom: 20mm; }
+    .slide.slide--cover-bottom .slide-image { inset: 0; width: 100%; height: 100%; border-radius: 0; }
+    .slide.slide--cover-bottom .slide-image::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(0deg, rgba(10, 12, 16, .9) 0%, rgba(10, 12, 16, .72) 30%, rgba(10, 12, 16, .25) 58%, rgba(10, 12, 16, 0) 78%);
+    }
+    .slide.slide--cover-bottom .slide-image-note { z-index: 1; top: 3mm; bottom: auto; }
+    .slide.slide--cover-bottom > :not(.slide-image) { position: relative; z-index: 1; }
+    .slide.slide--cover-bottom h1 { max-width: 86%; color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, .45); }
+    .slide.slide--cover-bottom .subheading { max-width: 70%; color: rgba(255, 255, 255, .86); text-shadow: 0 1px 10px rgba(0, 0, 0, .5); }
+
+    /* Черта над названием — только у классической обложки (фото с
+       названием слева и обложки без фото слева); в остальных её нет */
+    .slide.slide--cover-split .rule-accent,
+    .slide.slide--cover-bottom .rule-accent,
+    .slide.slide--cover-center .rule-accent { display: none; }
+
+    /* Обложка без картинки, название по центру */
+    .slide.slide--cover-center { text-align: center; align-items: center; }
+    .slide.slide--cover-center .cover-text { display: flex; flex-direction: column; align-items: center; }
+    .slide.slide--cover-center h1 { max-width: 88%; }
+    .slide.slide--cover-center .subheading { max-width: 72%; }
 
     /* ---------- декоративная геометрия обложки ---------- */
 

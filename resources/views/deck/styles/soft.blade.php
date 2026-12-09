@@ -66,3 +66,11 @@
     /* Картинка на половину слайда: скругление в характере темы */
     .slide.slide--image-right .slide-image,
     .slide.slide--image-left .slide-image { border-radius: 6mm; }
+
+    /* Раскладки пунктов: мягкие скругления, спокойные номера */
+    .card { border-radius: 4.2mm; }
+    .lead-card { border-radius: 6mm; }
+    .column-num { color: var(--accent-ink); font-size: 30pt; }
+    .numbered-num { color: var(--accent-ink); }
+    /* Кружок номера на карточке того же цвета, что и карточка, — светлее */
+    .card .bullet-mark { background: var(--paper); }

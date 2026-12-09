@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Presentations;
 
 use App\Services\Deck\Icons;
+use App\Services\Deck\LayoutVariants;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -52,6 +53,8 @@ class UpdateOutlineRequest extends FormRequest
             'slides.*.notes' => ['nullable', 'string', 'max:1500'],
             // Слайд скрыт со страницы презентации (сейчас — источники)
             'slides.*.hidden' => ['nullable', 'boolean'],
+            // Раскладка внутри вёрстки (LayoutVariants)
+            'slides.*.variant' => ['nullable', 'string', 'in:'.implode(',', LayoutVariants::all())],
 
             'slides.*.bullets' => ['nullable', 'array', 'max:6'],
             'slides.*.bullets.*' => ['array'],
