@@ -129,7 +129,35 @@ test('последний слайд — источники, на которые 
 
     expect($last['layout'])->toBe('sources')
         ->and($last['sources'])->toBe([['title' => 'Второй', 'url' => 'https://b.test/2']])
-        ->and($slides[count($slides) - 2]['layout'])->toBe('closing');
+        ->and($slides[count($slides) - 2]['layout'])->toBe('closing')
+        // В уточнениях не просили — слайд есть, но скрыт
+        ->and($last['hidden'])->toBeTrue();
+});
+
+test('список источников показан, если его попросили в уточнениях', function () {
+    Http::fake(['gw.test/*' => toolReply([
+        'title' => 'Пётр I',
+        'slides' => [
+            ['layout' => 'title', 'heading' => 'Пётр I'],
+            ['layout' => 'closing', 'heading' => 'Итоги'],
+        ],
+    ])]);
+
+    $presentation = Presentation::create([
+        'user_id' => User::factory()->create()->id,
+        'topic' => 'Пётр I',
+        'slide_count' => 3,
+        'clarifications' => [[...PresentationPlanner::SOURCES_QUESTION, 'answer' => 'Да, добавить']],
+        'brief' => ['thesis' => 'x', 'points' => [['title' => 'Сенат', 'substance' => '…', 'sources' => [1]]]],
+        'sources' => [
+            ['id' => 1, 'url' => 'https://a.test/1', 'title' => 'Первый', 'domain' => 'a.test', 'text' => '…'],
+        ],
+    ]);
+
+    $slides = PresentationPlanner::make()->buildOutline($presentation)['slides'];
+
+    expect(end($slides)['layout'])->toBe('sources')
+        ->and(end($slides)['hidden'])->toBeFalse();
 });
 
 test('конспект получает тексты источников', function () {
@@ -263,4 +291,46 @@ test('для студентов блоги клиник уходят в коне
     $urls = array_column(app(SourceCollector::class)->collect($presentation), 'url');
 
     expect($urls)->toBe(['https://ru.wikipedia.org/wiki/Z', 'https://mc21.ru/articles/x', 'https://www.polyclinika.ru/y']);
+});
+
+test('значки чередуются: два слайда с пунктами подряд со значками не идут', function () {
+    $withIcons = fn (string $heading) => ['layout' => 'bullets', 'heading' => $heading, 'bullets' => [
+        ['title' => 'a', 'text' => 'a', 'icon' => 'clock'],
+        ['title' => 'b', 'text' => 'b', 'icon' => 'money'],
+        ['title' => 'c', 'text' => 'c', 'icon' => 'people'],
+    ]];
+
+    Http::fake(['gw.test/*' => toolReply([
+        'title' => 'Тема',
+        'slides' => [
+            ['layout' => 'title', 'heading' => 'Тема'],
+            $withIcons('Первый'),
+            $withIcons('Второй'),
+            $withIcons('Третий'),
+            $withIcons('Четвёртый'),
+            $withIcons('Пятый'),
+            $withIcons('Шестой'),
+            ['layout' => 'closing', 'heading' => 'Итоги'],
+        ],
+    ])]);
+
+    $presentation = Presentation::create([
+        'user_id' => User::factory()->create()->id,
+        'topic' => 'Тема',
+        'slide_count' => 8,
+    ]);
+
+    $slides = PresentationPlanner::make()->buildOutline($presentation)['slides'];
+    $flags = array_map(
+        fn (array $s) => array_filter(array_column($s['bullets'] ?? [], 'icon')) !== [],
+        array_values(array_filter($slides, fn (array $s) => ($s['bullets'] ?? []) !== [])),
+    );
+
+    expect(in_array(true, $flags, true))->toBeTrue();
+
+    foreach ($flags as $i => $flag) {
+        if ($i > 0 && $flag) {
+            expect($flags[$i - 1])->toBeFalse();
+        }
+    }
 });

@@ -8,7 +8,8 @@
 {{-- Раскладка обложки (LayoutVariants::cover):
      с картинкой — photo (фото во весь слайд, затемнение слева, под
      названием), split (пополам: название на цветной подложке, фото
-     справа в край), bottom (фото во весь слайд, название внизу);
+     справа в край), bottom (фото во весь слайд, название внизу),
+     center (фото сильно затемнено, название по центру);
      без картинки — plain (название слева) или center (по центру).
      Старые презентации без поля variant выглядят как раньше. --}}
 @php($variant = LayoutVariants::cover($slide, (bool) $image))
@@ -18,7 +19,8 @@
     'slide--cover-photo' => $image && $variant === 'photo',
     'slide--cover-split' => $image && $variant === 'split',
     'slide--cover-bottom' => $image && $variant === 'bottom',
-    'slide--cover-center' => ! $image && $variant === 'center',
+    'slide--cover-center' => $variant === 'center',
+    'slide--cover-center-photo' => $image && $variant === 'center',
 ])>
     @if ($image)
         @include('deck.partials.image', ['image' => $image])

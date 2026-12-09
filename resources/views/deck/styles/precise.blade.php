@@ -82,3 +82,7 @@
     /* График: прямые углы, тонкие линии */
     .chart-bar { rx: 0; }
     .chart .chart-line { stroke-width: 0.8; }
+    /* Маркер в характере темы — квадратик, без скругления */
+    .bullet-mark.bullet-mark--dot { border-radius: 0; }
+    .card .bullet-mark.bullet-mark--dot { border-radius: 0; }
+    .lead-card-bar { border-radius: 0; }

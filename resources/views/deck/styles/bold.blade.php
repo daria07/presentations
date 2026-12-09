@@ -130,3 +130,23 @@
     /* График: скруглённые столбцы, жирные линии */
     .chart-bar { rx: 1.6px; }
     .chart .chart-line { stroke-width: 1.5; }
+
+    /* Крупный список из 2–3 пунктов: здесь пункт — карточка со своими
+       полями, поэтому зазоры и кегль скромнее, чем в базе, — иначе
+       три длинных пункта под заголовком в три строки не помещаются */
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) {
+        gap: 4.5mm;
+        padding-top: 1mm;
+    }
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) .bullet {
+        padding: 5mm 6.5mm;
+    }
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) .bullet-title {
+        font-size: 15.5pt;
+        margin-bottom: 1.8mm;
+    }
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) .bullet-text {
+        font-size: 13pt;
+        line-height: 1.4;
+    }
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) .bullet-mark--dot { margin-top: 2.5mm !important; }

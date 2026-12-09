@@ -67,6 +67,8 @@ type Slide = {
     hidden?: boolean;
     /** Раскладка внутри вёрстки (LayoutVariants): только пункты и обложка */
     variant?: string | null;
+    /** Маркеры пунктов без значков: номера или точки */
+    marker?: string | null;
     chart?: ChartData | null;
 };
 
@@ -281,6 +283,7 @@ const COVER_PHOTO_VARIANTS: VariantOption[] = [
     { key: 'photo', name: 'Фото на фоне, название слева' },
     { key: 'split', name: 'Пополам: название и фото' },
     { key: 'bottom', name: 'Фото на фоне, название внизу' },
+    { key: 'center', name: 'Фото затемнено, название по центру' },
 ];
 
 const COVER_PLAIN_VARIANTS: VariantOption[] = [
@@ -288,7 +291,16 @@ const COVER_PLAIN_VARIANTS: VariantOption[] = [
     { key: 'center', name: 'Название по центру' },
 ];
 
+const CLOSING_VARIANTS: VariantOption[] = [
+    { key: 'dark', name: 'Тезисы в ряд' },
+    { key: 'split', name: 'Вывод слева, тезисы списком' },
+];
+
 const variantOptions = (slide: Slide): VariantOption[] => {
+    if (slide.layout === 'closing') {
+        return CLOSING_VARIANTS;
+    }
+
     if (slide.layout === 'title') {
         return hasImage(slide) ? COVER_PHOTO_VARIANTS : COVER_PLAIN_VARIANTS;
     }
@@ -310,7 +322,9 @@ const currentVariant = (slide: Slide): string => {
     const options = variantOptions(slide);
     const found = options.find((o) => o.key === slide.variant);
 
-    return found && variantFits(slide, found) ? found.key : options[0].key;
+    return found && variantFits(slide, found)
+        ? found.key
+        : (options[0]?.key ?? 'list');
 };
 
 /* ---------- Операции над слайдами ---------- */
@@ -734,8 +748,33 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                                 :value="o.key"
                                 :disabled="!variantFits(slides[active], o)"
                             >
-                                {{ o.name }}
+                                {{ o.name
+                                }}{{
+                                    !variantFits(slides[active], o) && o.fits
+                                        ? ` — нужно ${o.fits[0]}–${o.fits[1]} пунктов`
+                                        : ''
+                                }}
                             </option>
+                        </SelectNative>
+                    </Field>
+
+                    <Field
+                        v-if="
+                            slides[active].layout === 'bullets' &&
+                            !['numbered', 'columns'].includes(
+                                currentVariant(slides[active]),
+                            )
+                        "
+                        label="Маркеры пунктов"
+                    >
+                        <SelectNative
+                            :model-value="slides[active].marker ?? 'number'"
+                            @update:model-value="
+                                slides[active].marker = String($event)
+                            "
+                        >
+                            <option value="number">Номера</option>
+                            <option value="dot">Точки</option>
                         </SelectNative>
                     </Field>
 

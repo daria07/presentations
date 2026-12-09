@@ -56,6 +56,8 @@ class UpdateOutlineRequest extends FormRequest
             'slides.*.hidden' => ['nullable', 'boolean'],
             // Раскладка внутри вёрстки (LayoutVariants)
             'slides.*.variant' => ['nullable', 'string', 'in:'.implode(',', LayoutVariants::all())],
+            // Маркеры пунктов: номера или точки
+            'slides.*.marker' => ['nullable', 'string', 'in:number,dot'],
 
             'slides.*.bullets' => ['nullable', 'array', 'max:6'],
             'slides.*.bullets.*' => ['array'],

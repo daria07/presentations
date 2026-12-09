@@ -468,9 +468,15 @@ final class Chart
         $lo = floor($min / $step) * $step;
         $hi = ceil($max / $step) * $step;
 
-        // Запас сверху под подписи значений
-        if ($hi - $max < $step * 0.15) {
+        // Запас под подписи значений: сверху — если есть столбцы вверх,
+        // снизу — если вниз. Когда все значения отрицательные, верх —
+        // ровно ноль: лишнее деление «2» над нулём только путает
+        if ($max > 0 && $hi - $max < $step * 0.15) {
             $hi += $step;
+        }
+
+        if ($min < 0 && $min - $lo < $step * 0.15) {
+            $lo -= $step;
         }
 
         return [$lo, $hi, $step];
@@ -515,7 +521,13 @@ final class Chart
     public static function format(float $v, string $unit, bool $compact = false): string
     {
         $abs = abs($v);
-        $decimals = fmod($v, 1.0) === 0.0 ? 0 : ($abs < 1 ? 2 : 1);
+        // Знаков после запятой — сколько нужно: 0,9, а не 0,90;
+        // 0,25 — двумя знаками, раз так прислали
+        $decimals = match (true) {
+            fmod($v, 1.0) === 0.0 => 0,
+            round($v, 1) === round($v, 2) || $abs >= 10 => 1,
+            default => 2,
+        };
         $s = number_format($v, $decimals, ',', "\u{00A0}");
         $s = str_replace('-', '−', $s);
 

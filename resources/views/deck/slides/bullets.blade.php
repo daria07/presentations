@@ -9,14 +9,20 @@
      Старые презентации без поля variant остаются списком. --}}
 @php($variant = $image ? 'list' : LayoutVariants::bullets($slide))
 
-{{-- Значок пункта: иконка, если модель подобрала подходящую, иначе номер.
-     Иконка говорит о смысле, номер — только о порядке. --}}
-@php($mark = function (array $b, int $n, string $extra = '') {
+{{-- Значок пункта: иконка, если модель подобрала подходящую; иначе —
+     номер или точка, по полю marker (LayoutVariants::assign). Номер —
+     по умолчанию, точка — на каждом третьем слайде с пунктами, значки —
+     реже всего: так в презентации нет ни сплошных столбиков цифр,
+     ни сплошных картинок. Старые презентации без поля — с номерами. --}}
+@php($dots = ($slide['marker'] ?? null) === 'dot')
+@php($mark = function (array $b, int $n, string $extra = '') use ($dots) {
     $class = trim('bullet-mark '.$extra);
 
-    return Icons::has($b['icon'] ?? null)
-        ? '<div class="'.$class.' bullet-mark--icon">'.Icons::svg($b['icon'], '4.4mm').'</div>'
-        : '<div class="'.$class.'">'.($n + 1).'</div>';
+    return match (true) {
+        Icons::has($b['icon'] ?? null) => '<div class="'.$class.' bullet-mark--icon">'.Icons::svg($b['icon'], '4.4mm').'</div>',
+        $dots => '<div class="'.$class.' bullet-mark--dot" aria-hidden="true"></div>',
+        default => '<div class="'.$class.'">'.($n + 1).'</div>',
+    };
 })
 
 <div @class(['slide', "slide--image-{$side}" => $image, "slide--bullets-{$variant}"])>
@@ -35,7 +41,11 @@
                     @endif
                 </div>
                 <div class="lead-card">
-                    <div class="lead-card-num">01</div>
+                    @if (Icons::has($bullets[0]['icon'] ?? null))
+                        <div class="lead-card-icon">{!! Icons::svg($bullets[0]['icon'], '9mm') !!}</div>
+                    @else
+                        <div class="lead-card-bar"></div>
+                    @endif
                     <div class="lead-card-title">{{ $bullets[0]['title'] }}</div>
                     <div class="lead-card-text">{{ $bullets[0]['text'] }}</div>
                 </div>

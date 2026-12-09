@@ -122,6 +122,23 @@ const current = ref<Presentation>(props.presentation);
 /* ---------- Ответы на уточняющие вопросы ---------- */
 
 const answers = ref<Record<string, string>>({});
+
+/*
+   Вопрос про список источников — наш, а не модели, и ответ на него
+   почти всегда «нет». Ставим его заранее, чтобы не задерживать
+   человека: передумает — нажмёт «Да».
+*/
+watch(
+    () => current.value.questions,
+    (questions) => {
+        const q = questions?.find((item) => item.key === 'sources');
+
+        if (q && !answers.value.sources && q.options.length) {
+            answers.value.sources = q.options[0];
+        }
+    },
+    { immediate: true },
+);
 const theme = ref(
     props.presentation.theme ?? props.themes[0]?.key ?? 'precise',
 );

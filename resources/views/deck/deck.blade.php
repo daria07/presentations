@@ -181,6 +181,29 @@
         margin-top: 0.8mm;
     }
 
+    /* Маркер-точка вместо номера у равноправных пунктов. !important —
+       потому что темы и крупный список задают .bullet-mark размеры
+       под номер в кружке, и с точкой они спорить не должны */
+    .bullet-mark.bullet-mark--dot {
+        width: 2.6mm !important;
+        height: 2.6mm !important;
+        border: 0 !important;
+        border-radius: 50%;
+        background: var(--accent) !important;
+        margin-top: 2.4mm !important;
+        margin-left: 2.2mm;
+        margin-right: 1mm;
+    }
+    /* В крупном списке и в узких колонках с картинкой — по строке заголовка */
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) .bullet-mark--dot { margin-top: 3.1mm !important; }
+    /* В карточке — короткая черта над заголовком, а не точка */
+    .card .bullet-mark.bullet-mark--dot {
+        width: 10mm !important;
+        height: 1.1mm !important;
+        border-radius: 0.55mm;
+        margin: 0 0 5mm !important;
+    }
+
     /* Иконка вместо номера: кружок тот же, содержимое другое */
     .bullet-mark--icon {
         background: transparent;
@@ -214,6 +237,35 @@
         max-width: 82%;
     }
 
+    /*
+       Список из двух-трёх пунктов на слайде без картинки: мелкий
+       кегль оставлял пустой половину слайда. Здесь пунктов мало,
+       поэтому их можно сделать крупнее и разнести — слайд заполнен,
+       а читается легче. Селектор длинный нарочно: правила тем для
+       .bullet-title и .bullets проще, и иначе перебили бы эти.
+    */
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) {
+        gap: 10mm;
+        padding-top: 3mm;
+    }
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) .bullet { gap: 7mm; }
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) .bullet-title {
+        font-size: 17pt;
+        line-height: 1.25;
+        margin-bottom: 2.5mm;
+    }
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) .bullet-text {
+        font-size: 14pt;
+        line-height: 1.45;
+        max-width: 92%;
+    }
+    .slide:not(.slide--image-right):not(.slide--image-left) .bullets:not(:has(> .bullet:nth-child(4))) .bullet-mark {
+        width: 11mm;
+        height: 11mm;
+        font-size: 13pt;
+        margin-top: 0;
+    }
+
     /* ---------- раскладки пунктов (LayoutVariants) ----------
 
        Тот же заголовок и те же пункты, другая композиция — чтобы
@@ -241,10 +293,21 @@
     }
     .card .bullet-mark { margin: 0 0 5mm; }
     .card .bullet-text { max-width: none; }
+    /* До четырёх карточек — места хватает: текст крупнее */
+    .cards:not(:has(> .card:nth-child(5))) .bullet-title { font-size: 15pt; line-height: 1.25; margin-bottom: 2mm; }
+    .cards:not(:has(> .card:nth-child(5))) .bullet-text { font-size: 12.5pt; line-height: 1.45; }
+
     /* Шесть карточек в два ряда: компактнее */
     .cards:has(> .card:nth-child(5)) { gap: 4.5mm; }
     .cards:has(> .card:nth-child(5)) .card { padding: 5.5mm 6mm 6mm; }
     .cards:has(> .card:nth-child(5)) .bullet-mark { margin-bottom: 3.5mm; }
+
+    /* Карточки, колонки и два столбца — цельный блок: ставим его по
+       центру свободного места, а не прижимаем к заголовку, иначе
+       под ним остаётся пустая половина слайда */
+    .slide--bullets-cards .body,
+    .slide--bullets-columns .body,
+    .slide--bullets-numbered .body { justify-content: center; padding-bottom: 6mm; }
 
     /* Колонки в один ряд */
     .columns { display: flex; gap: 0; padding-top: 3mm; }
@@ -268,6 +331,14 @@
     }
     .column .bullet-title { margin-bottom: 2.5mm; }
     .column .bullet-text { max-width: none; }
+
+    /* Две-три колонки — места много: номера и текст крупнее */
+    .columns:not(:has(> .column:nth-child(4))) .column-num { font-size: 44pt; margin-bottom: 8mm; }
+    .columns:not(:has(> .column:nth-child(4))) .bullet-title { font-size: 16pt; line-height: 1.25; }
+    .columns:not(:has(> .column:nth-child(4))) .bullet-text { font-size: 13.5pt; line-height: 1.45; }
+    .columns:not(:has(> .column:nth-child(4))) .column { padding: 0 10mm; }
+    .columns:not(:has(> .column:nth-child(4))) .column:first-child { padding-left: 0; }
+    .columns:not(:has(> .column:nth-child(4))) .column:last-child { padding-right: 0; }
 
     /* Два столбца с крупными номерами */
     .numbered {
@@ -308,16 +379,15 @@
         background: var(--cover-bg);
         color: var(--cover-ink);
     }
-    /* Номер сверху, текст снизу — плашка не выглядит пустой */
-    .lead-card-num {
+    /* Сверху значок пункта или короткая черта, текст снизу —
+       плашка не выглядит пустой */
+    .lead-card-icon { margin-bottom: auto; color: var(--cover-title); }
+    .lead-card-bar {
         margin-bottom: auto;
-        font-family: var(--font-display), sans-serif;
-        font-size: 40pt;
-        font-weight: 800;
-        line-height: 1;
-        letter-spacing: -0.02em;
-        color: var(--cover-accent);
-        opacity: .85;
+        width: 14mm;
+        height: 1.2mm;
+        border-radius: 0.6mm;
+        background: var(--cover-title);
     }
     .lead-card-title {
         font-family: var(--font-display), sans-serif;
@@ -803,11 +873,102 @@
     .slide.slide--cover-bottom .rule-accent,
     .slide.slide--cover-center .rule-accent { display: none; }
 
+    /*
+       Обложка-плакат по центру: фото во весь слайд, затемнено целиком
+       и плотнее к краям, название по центру белым. Затемнение сильное —
+       текст ложится и на сюжет картинки, и он не должен проступать
+       сквозь буквы.
+    */
+    .slide.slide--cover-center-photo { color: #fff; }
+    .slide.slide--cover-center-photo .slide-image { inset: 0; width: 100%; height: 100%; border-radius: 0; }
+    .slide.slide--cover-center-photo .slide-image::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+            radial-gradient(ellipse 70% 65% at 50% 50%, rgba(10, 12, 16, .62) 0%, rgba(10, 12, 16, .78) 100%);
+    }
+    .slide.slide--cover-center-photo .slide-image-note { z-index: 1; }
+    .slide.slide--cover-center-photo > :not(.slide-image) { position: relative; z-index: 1; }
+    .slide.slide--cover-center-photo h1 { color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, .45); }
+    .slide.slide--cover-center-photo .subheading { color: rgba(255, 255, 255, .88); text-shadow: 0 1px 10px rgba(0, 0, 0, .5); }
+
+    /* Черта под заголовками слайдов — тоже прячем, но место под ней
+       оставляем: в темах она задаёт отступ от заголовка до текста */
+    .slide.slide--no-rule .head::after { opacity: 0; }
+    .slide.slide--no-rule .head { border-bottom-color: transparent; }
+
     /* Обложка без картинки, название по центру */
     .slide.slide--cover-center { text-align: center; align-items: center; }
     .slide.slide--cover-center .cover-text { display: flex; flex-direction: column; align-items: center; }
     .slide.slide--cover-center h1 { max-width: 88%; }
     .slide.slide--cover-center .subheading { max-width: 72%; }
+
+    /*
+       Итог списком: фон как у обложки (тёмный), слева вывод крупно,
+       справа — тезисы с крупными номерами и тонкими линиями, колонки
+       разделены вертикальной линией. От первого вида итога отличается
+       подачей текста, а не цветом.
+       Поля слайда у этой раскладки свои, поэтому .slide.slide--… —
+       иначе поля темы перебили бы ноль.
+    */
+    .slide.slide--closing-split {
+        padding: 0;
+        flex-direction: row;
+        background: var(--cover-bg);
+        color: var(--cover-ink);
+    }
+    .closing-panel {
+        flex: 0 0 44%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 20mm 14mm 20mm 24mm;
+        border-right: 0.35mm solid color-mix(in srgb, var(--cover-ink) 22%, var(--cover-bg));
+        margin: 18mm 0;
+    }
+    .closing-panel .eyebrow { color: var(--cover-title); }
+    .closing-panel h1 { font-size: 30pt; max-width: 100%; color: var(--cover-ink); }
+    .closing-panel .subheading {
+        max-width: 100%;
+        font-size: 13pt;
+        margin-top: 6mm;
+        color: color-mix(in srgb, var(--cover-ink) 72%, var(--cover-bg));
+    }
+    .closing-points {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 18mm 22mm 18mm 16mm;
+    }
+    .closing-point {
+        display: flex;
+        gap: 6mm;
+        align-items: flex-start;
+        padding: 6mm 0;
+        border-top: 0.35mm solid color-mix(in srgb, var(--cover-ink) 18%, var(--cover-bg));
+    }
+    .closing-point:first-child { border-top: 0; padding-top: 0; }
+    .closing-point > :last-child { flex: 1; min-width: 0; }
+    .closing-point .bullet-title { font-size: 14.5pt; margin-bottom: 2mm; color: var(--cover-ink); }
+    .closing-point .bullet-text {
+        max-width: none;
+        font-size: 12.5pt;
+        line-height: 1.45;
+        color: color-mix(in srgb, var(--cover-ink) 72%, var(--cover-bg));
+    }
+    .closing-num {
+        flex: none;
+        width: 14mm;
+        font-family: var(--font-display), sans-serif;
+        font-size: 24pt;
+        font-weight: 800;
+        line-height: 1;
+        color: var(--cover-title);
+        font-variant-numeric: tabular-nums;
+    }
 
     /* ---------- декоративная геометрия обложки ---------- */
 
@@ -946,12 +1107,20 @@
      полный экран — обычный интерфейс. Здесь остаётся только вёрстка. --}}
 </head>
 <body>
+{{-- Черта под заголовками вторит черте над названием на обложке.
+     У обложек без черты (пополам, внизу, по центру) убираем и её —
+     иначе слайды спорят с обложкой по оформлению. --}}
+@php($first = $slides[0] ?? null)
+@php($noRule = is_array($first) && ($first['layout'] ?? null) === 'title' && in_array(\App\Services\Deck\LayoutVariants::cover($first, filled($first['image']['src'] ?? null)), ['split', 'bottom', 'center'], true))
 <div class="deck" data-palette="{{ $paletteKey }}" data-theme="{{ $themeKey }}" data-style="{{ $style }}">
 @foreach ($slides as $i => $slide)
     @php($slideHtml = view()->first(
         ['deck.slides.'.$slide['layout'], 'deck.slides.bullets'],
         ['slide' => $slide, 'index' => $i, 'total' => count($slides), 'deckTitle' => $title]
     )->render())
+    @if ($noRule)
+        @php($slideHtml = preg_replace('/class="slide\b/', 'class="slide slide--no-rule', $slideHtml, 1) ?? $slideHtml)
+    @endif
     {{-- Знак кладём последним ребёнком слайда, перед его закрывающим
          тегом: так он переезжает вместе со слайдом в просмотрщик --}}
     {!! $locked ? \Illuminate\Support\Str::replaceLast('</div>', '<div class="watermark" aria-hidden="true"></div></div>', $slideHtml) : $slideHtml !!}

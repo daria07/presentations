@@ -43,7 +43,7 @@ test('выбор стабилен для одной презентации', fun
     expect(LayoutVariants::assign($slides, 7))->toBe(LayoutVariants::assign($slides, 7));
 });
 
-test('слайд с картинкой и другие вёрстки не трогаем', function () {
+test('слайду с картинкой раскладка про запас, другие вёрстки не трогаем', function () {
     $slides = [
         ['layout' => 'bullets', 'heading' => 'x', 'bullets' => bulletsOf(3), 'image' => ['side' => 'right']],
         ['layout' => 'quote', 'heading' => 'y'],
@@ -51,7 +51,8 @@ test('слайд с картинкой и другие вёрстки не тр�
 
     $result = LayoutVariants::assign($slides, 1);
 
-    expect($result[0])->not->toHaveKey('variant')
+    // Картинка не нарисовалась — слайд не станет ещё одним одинаковым списком
+    expect($result[0]['variant'])->toBeIn(LayoutVariants::BULLETS)
         ->and($result[1])->not->toHaveKey('variant');
 });
 
@@ -79,4 +80,41 @@ test('при рисовании раскладка сверяется с чис�
         ->and(LayoutVariants::bullets(['variant' => 'zzz', 'bullets' => bulletsOf(3)]))->toBe('list')
         ->and(LayoutVariants::cover(['variant' => 'split'], false))->toBe('plain')
         ->and(LayoutVariants::cover([], true))->toBe('photo');
+});
+
+test('итог: тёмный или пополам, пополам — только с тезисами', function () {
+    $result = LayoutVariants::assign([['layout' => 'closing', 'heading' => 'Итог', 'bullets' => bulletsOf(3)]], 5);
+
+    expect($result[0]['variant'])->toBeIn(LayoutVariants::CLOSINGS)
+        ->and(LayoutVariants::closing(['variant' => 'split', 'bullets' => bulletsOf(3)]))->toBe('split')
+        ->and(LayoutVariants::closing(['variant' => 'split', 'bullets' => []]))->toBe('dark')
+        ->and(LayoutVariants::closing([]))->toBe('dark');
+});
+
+test('график по годам — столбцы или линия, кольцо не трогаем', function () {
+    $years = ['layout' => 'chart', 'heading' => 'x', 'chart' => [
+        'type' => 'column', 'labels' => ['2021', '2022', '2023', '2024'],
+        'series' => [['name' => '', 'values' => [1, 2, 3, 4]]],
+    ]];
+    $donut = ['layout' => 'chart', 'heading' => 'y', 'chart' => [
+        'type' => 'donut', 'labels' => ['a', 'b', 'c'],
+        'series' => [['name' => '', 'values' => [1, 2, 3]]],
+    ]];
+
+    $types = [];
+
+    foreach (range(1, 30) as $seed) {
+        $result = LayoutVariants::assign([$years, $donut], $seed);
+        $types[] = $result[0]['chart']['type'];
+        expect($result[1]['chart']['type'])->toBe('donut');
+    }
+
+    expect(array_unique($types))->toEqualCanonicalizing(['column', 'line']);
+});
+
+test('маркеры: чаще номера, каждый третий слайд — точки', function () {
+    $slides = array_map(fn ($i) => ['layout' => 'bullets', 'heading' => "S{$i}", 'bullets' => bulletsOf(3)], range(1, 6));
+    $markers = array_column(LayoutVariants::assign($slides, 0), 'marker');
+
+    expect($markers)->toBe(['number', 'number', 'dot', 'number', 'number', 'dot']);
 });

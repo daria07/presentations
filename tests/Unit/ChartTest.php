@@ -70,5 +70,7 @@ test('все виды рисуются в SVG и экранируют подпи
 test('числа подписываются по-русски', function () {
     expect(Chart::format(1234.5, 'млн ₽'))->toBe("1\u{00A0}234,5\u{00A0}млн ₽")
         ->and(Chart::format(42, '%'))->toBe('42%')
-        ->and(Chart::format(-3, ''))->toBe('−3');
+        ->and(Chart::format(-3, ''))->toBe('−3')
+        ->and(Chart::format(-0.9, ''))->toBe('−0,9')
+        ->and(Chart::format(0.25, ''))->toBe('0,25');
 });

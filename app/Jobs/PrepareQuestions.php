@@ -35,6 +35,13 @@ class PrepareQuestions implements ShouldQueue
             return;
         }
 
+        // Последним — наш вопрос про список источников (вопрос модели
+        // с тем же ключом, если вдруг будет, не дублируем)
+        $questions = [
+            ...array_filter($questions, fn ($q) => ($q['key'] ?? null) !== PresentationPlanner::SOURCES_QUESTION['key']),
+            PresentationPlanner::SOURCES_QUESTION,
+        ];
+
         $this->presentation->update([
             // Вопросы уже проверены планировщиком: у каждого есть текст
             // и хотя бы два варианта

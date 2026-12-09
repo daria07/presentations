@@ -96,7 +96,7 @@ test('задача сохраняет починенные вопросы и ж�
     $presentation->refresh();
 
     expect($presentation->status)->toBe(PresentationStatus::Asking)
-        ->and(array_column($presentation->clarifications, 'question'))->toBe(['Для кого презентация?', 'Насколько подробно?'])
+        ->and(array_column($presentation->clarifications, 'question'))->toBe(['Для кого презентация?', 'Насколько подробно?', 'Добавить слайд со списком источников?'])
         ->and($presentation->clarifications[0]['answer'])->toBeNull();
 });
 
@@ -108,6 +108,6 @@ test('без годных вопросов — стандартные, а не �
     $presentation->refresh();
 
     expect($presentation->status)->toBe(PresentationStatus::Asking)
-        ->and(array_column($presentation->clarifications, 'key'))->toBe(['audience', 'depth'])
+        ->and(array_column($presentation->clarifications, 'key'))->toBe(['audience', 'depth', 'sources'])
         ->and(collect($presentation->clarifications)->every(fn ($q) => $q['question'] !== '' && count($q['options']) >= 2))->toBeTrue();
 });
