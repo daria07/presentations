@@ -152,26 +152,6 @@ const palette = ref(
 const sending = ref(false);
 const formError = ref<string | null>(null);
 
-/*
-   Шаблон — тема, гамма и раскладки разом. На шаге вопросов выбран
-   первый; тема и гамма под ним остаются, их можно поменять вручную —
-   раскладки шаблона при этом сохранятся.
-*/
-const templateKey = ref<string | null>(
-    props.presentation.template ?? props.templates[0]?.key ?? null,
-);
-
-function pickTemplate(t: TemplateCard) {
-    templateKey.value = t.key;
-    theme.value = t.theme;
-    palette.value = t.palette;
-}
-
-if (!props.presentation.template && props.templates[0]) {
-    theme.value = props.templates[0].theme;
-    palette.value = props.templates[0].palette;
-}
-
 const allAnswered = computed(() =>
     (current.value.questions ?? []).every(
         (q, i) => answers.value[q.key ?? String(i)],
@@ -188,7 +168,6 @@ function submitAnswers() {
             answers: answers.value,
             theme: theme.value,
             palette: palette.value,
-            template: templateKey.value,
         },
         {
             onError: (errors) => {
@@ -841,36 +820,6 @@ async function copyShare() {
             </div>
 
             <div class="space-y-4 border-t pt-6">
-                <div v-if="templates.length" class="space-y-2">
-                    <p class="font-medium">Шаблон</p>
-                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                        <button
-                            v-for="t in templates"
-                            :key="t.key"
-                            type="button"
-                            class="cursor-pointer rounded-lg border-2 p-1.5 text-left transition-colors"
-                            :class="
-                                templateKey === t.key
-                                    ? 'border-foreground'
-                                    : 'hover:border-foreground/30 border-transparent'
-                            "
-                            @click="pickTemplate(t)"
-                        >
-                            <TemplateCover :template="t" />
-                            <span
-                                class="mt-1.5 block px-0.5 text-sm font-medium"
-                            >
-                                {{ t.name }}
-                            </span>
-                            <span
-                                class="text-muted-foreground block px-0.5 text-xs"
-                            >
-                                {{ t.note }}
-                            </span>
-                        </button>
-                    </div>
-                </div>
-
                 <div class="space-y-2">
                     <p class="font-medium">Тема</p>
                     <div class="flex flex-wrap gap-2">

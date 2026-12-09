@@ -188,8 +188,13 @@ return [
             'font_display' => 'IBM Plex Sans',
             'font_body' => 'IBM Plex Sans',
             // Стиль картинок к теме: все картинки презентации в одном ключе
-            'image_style' => 'Realistic editorial photograph, natural light, '
-                .'restrained muted colors, calm documentary feel.',
+            // Первое предложение уходит и в короткий запрос (compactPrompt),
+            // поэтому главное — «настоящая фотография» — стоит в нём.
+            // gpt-image без прямого запрета охотно уходит в цифровую живопись
+            'image_style' => 'Photorealistic real-world photograph shot on a full-frame camera with a 35mm lens. '
+                .'Natural light, true-to-life textures and skin, realistic depth of field, '
+                .'restrained muted colors, calm documentary feel. '
+                .'Not an illustration, not a painting, not a 3D render, not digital art.',
         ],
 
         'bold' => [
