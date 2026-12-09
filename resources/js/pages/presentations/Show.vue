@@ -10,7 +10,6 @@ import {
     ChevronLeft,
     Ellipsis,
     Download,
-    ExternalLink,
     Link2,
     Lock,
     Maximize,
@@ -331,7 +330,7 @@ const switching = ref<string | null>(null);
 
 /*
    Экран перекрашивается мгновенно, а PDF на сервере печатается заново
-   и занимает до минуты. Пока он не готов, «Открыть» и «Скачать PDF»
+   и занимает до минуты. Пока он не готов, «Ссылка» и «Скачать PDF»
    отдали бы файл в прежнем оформлении — честнее подождать.
 */
 const reprinting = ref(false);
@@ -542,7 +541,6 @@ function toggleSources(visible: boolean) {
 const lockedActions = [
     { label: 'На весь экран', icon: Maximize, primary: false },
     { label: 'Ссылка', icon: Link2, primary: false },
-    { label: 'Открыть', icon: ExternalLink, primary: false },
     { label: 'Речь докладчика', icon: Mic, primary: false },
     { label: 'Скачать PDF', icon: Download, primary: true },
 ];
@@ -1059,9 +1057,9 @@ async function copyShare() {
                         <Maximize class="size-4" />
                         На весь экран
                     </Button>
-                    <!-- Ссылка ведёт на ту же страницу, что и «Открыть»,
-                         а там лежит ещё старый файл: дать её сейчас значит
-                         отправить человека смотреть прошлое оформление -->
+                    <!-- Пока файл печатается, по ссылке ещё прошлое
+                         оформление: дать её сейчас значит отправить
+                         человека смотреть старую версию -->
                     <Button
                         variant="outline"
                         size="sm"
@@ -1071,22 +1069,6 @@ async function copyShare() {
                     >
                         <Link2 class="size-4" />
                         {{ copied ? 'Скопировано' : 'Ссылка' }}
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        as-child
-                        :class="reprinting && 'pointer-events-none opacity-50'"
-                        :title="reprinting ? 'Файл ещё печатается' : undefined"
-                    >
-                        <a
-                            :href="current.shareUrl!"
-                            target="_blank"
-                            rel="noopener"
-                        >
-                            <ExternalLink class="size-4" />
-                            Открыть
-                        </a>
                     </Button>
                     <!-- Речь печатается на лету, поэтому ссылка ведёт
                          прямо на маршрут: пара секунд ожидания браузера.
@@ -1214,17 +1196,6 @@ async function copyShare() {
                                         ? 'Скопировано'
                                         : 'Скопировать ссылку'
                                 }}
-                            </DropdownMenuItem>
-
-                            <DropdownMenuItem :disabled="reprinting" as-child>
-                                <a
-                                    :href="current.shareUrl!"
-                                    target="_blank"
-                                    rel="noopener"
-                                >
-                                    <ExternalLink class="size-4" />
-                                    Открыть
-                                </a>
                             </DropdownMenuItem>
 
                             <DropdownMenuItem v-if="current.speechUrl" as-child>
