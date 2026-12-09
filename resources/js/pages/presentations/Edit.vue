@@ -956,7 +956,7 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
         </div>
 
         <Dialog :open="leaving" @update:open="leaving = false">
-            <DialogContent>
+            <DialogContent class="sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle>Сохранить правки?</DialogTitle>
                     <DialogDescription>
@@ -965,8 +965,14 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                     </DialogDescription>
                 </DialogHeader>
 
-                <DialogFooter class="gap-2">
-                    <Button variant="ghost" @click="leaveWithoutSaving">
+                <!-- Три кнопки в ширину окна не всегда помещаются: переносим
+                     строку, а «Выйти без сохранения» прижимаем влево -->
+                <DialogFooter class="gap-2 sm:flex-wrap">
+                    <Button
+                        variant="ghost"
+                        class="sm:mr-auto"
+                        @click="leaveWithoutSaving"
+                    >
                         Выйти без сохранения
                     </Button>
                     <Button variant="outline" @click="leaving = false">
