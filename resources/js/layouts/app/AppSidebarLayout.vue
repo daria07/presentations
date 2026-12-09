@@ -23,7 +23,16 @@ const page = usePage();
 <template>
     <AppShell variant="sidebar">
         <AppSidebar />
-        <AppContent variant="sidebar" class="min-w-0 overflow-x-clip">
+        <!-- Снизу место под плавающую кнопку чата, чтобы она не закрывала
+             низ страницы (пагинацию, последние кнопки) -->
+        <AppContent
+            variant="sidebar"
+            :class="
+                page.props.auth?.isGuest
+                    ? 'min-w-0 overflow-x-clip'
+                    : 'min-w-0 overflow-x-clip pb-24'
+            "
+        >
             <AppSidebarHeader :breadcrumbs="breadcrumbs" />
             <slot />
         </AppContent>

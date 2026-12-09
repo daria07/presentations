@@ -82,10 +82,10 @@ test('клик запускает скидку на 48 часов и ведёт 
         ->get(route('billing.index'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('discount.percent', 30)
-            // «Профи»: 999 ₽ → 699 ₽, старая цена зачёркнута
+            // «Профи»: 1 290 ₽ → 903 ₽, старая цена зачёркнута
             ->where('packages.2.key', 'pro')
-            ->where('packages.2.amount', '699')
-            ->where('packages.2.oldAmount', '999'));
+            ->where('packages.2.amount', '903')
+            ->where('packages.2.oldAmount', '1 290'));
 });
 
 test('повторный клик не продлевает скидку', function () {
@@ -115,7 +115,7 @@ test('оплата со скидкой: цена считается на сер�
     Billing::make()->start($user->refresh(), Package::find('pro'), '/');
     $payment = Payment::latest('id')->first();
 
-    expect($payment->amount)->toBe(69900)
+    expect($payment->amount)->toBe(90300)
         ->and($payment->discount_percent)->toBe(30);
 
     Billing::make()->settle($payment->provider_payment_id, true);
@@ -127,7 +127,7 @@ test('оплата со скидкой: цена считается на сер�
 
     // Следующая покупка — по обычной цене
     Billing::make()->start($user, Package::find('pro'), '/');
-    expect(Payment::latest('id')->first()->amount)->toBe(99900);
+    expect(Payment::latest('id')->first()->amount)->toBe(129000);
 });
 
 test('после 48 часов скидка гаснет, и кнопка больше не предлагается', function () {
@@ -139,7 +139,7 @@ test('после 48 часов скидка гаснет, и кнопка бол
 
     Billing::make()->start($user, Package::find('pro'), '/');
 
-    expect(Payment::latest('id')->first()->amount)->toBe(99900)
+    expect(Payment::latest('id')->first()->amount)->toBe(129000)
         ->and(promoOnList($user))->toBeNull();
 });
 
@@ -163,7 +163,7 @@ test('админка считает показы, клики и оплаты п�
             ->where('promo.variants.0.shown', 2)
             ->where('promo.variants.0.clicked', 2)
             ->where('promo.variants.0.buyers', 1)
-            ->where('promo.variants.0.revenue', 34900) // «Старт» 499 ₽ со скидкой 30%
+            ->where('promo.variants.0.revenue', 48900) // «Старт» 699 ₽ со скидкой 30%
             ->where('promo.variants.1.key', 'b')
             ->where('promo.variants.1.shown', 2)
             ->where('promo.variants.1.clicked', 0));
@@ -185,5 +185,5 @@ test('по умолчанию скидки выключены: кнопки не
     Billing::make()->start($user->refresh(), Package::find('standard'), '/');
 
     expect($user->discount_until)->toBeNull()
-        ->and(Payment::latest('id')->first()->amount)->toBe(49900);
+        ->and(Payment::latest('id')->first()->amount)->toBe(69900);
 });

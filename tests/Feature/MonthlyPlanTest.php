@@ -32,8 +32,8 @@ test('«Старт» — 10 генераций на 30 дней, «Профи» 
         ->and($standard->balance())->toBe(10)
         ->and((int) round(now()->diffInDays($standard->plan_until)))->toBe(30)
         ->and($pro->balance())->toBe(40)
-        ->and(Package::find('standard')->amount)->toBe(49900)
-        ->and(Package::find('pro')->amount)->toBe(99900);
+        ->and(Package::find('standard')->amount)->toBe(69900)
+        ->and(Package::find('pro')->amount)->toBe(129000);
 });
 
 test('разовая покупка — одна генерация, без срока', function () {
