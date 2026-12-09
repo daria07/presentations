@@ -19,7 +19,7 @@ beforeEach(function () {
     Mail::fake();
 });
 
-/** Оформил «Стандарт», карта сохранена */
+/** Оформил «Старт», карта сохранена */
 function subscriber(string $card = 'fake-pm'): User
 {
     $user = User::factory()->create();

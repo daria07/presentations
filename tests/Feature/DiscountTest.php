@@ -82,7 +82,7 @@ test('клик запускает скидку на 48 часов и ведёт 
         ->get(route('billing.index'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('discount.percent', 30)
-            // «Профессиональный»: 999 ₽ → 699 ₽, старая цена зачёркнута
+            // «Профи»: 999 ₽ → 699 ₽, старая цена зачёркнута
             ->where('packages.2.key', 'pro')
             ->where('packages.2.amount', '699')
             ->where('packages.2.oldAmount', '999'));
@@ -163,7 +163,7 @@ test('админка считает показы, клики и оплаты п�
             ->where('promo.variants.0.shown', 2)
             ->where('promo.variants.0.clicked', 2)
             ->where('promo.variants.0.buyers', 1)
-            ->where('promo.variants.0.revenue', 34900) // «Стандарт» 499 ₽ со скидкой 30%
+            ->where('promo.variants.0.revenue', 34900) // «Старт» 499 ₽ со скидкой 30%
             ->where('promo.variants.1.key', 'b')
             ->where('promo.variants.1.shown', 2)
             ->where('promo.variants.1.clicked', 0));

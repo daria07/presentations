@@ -6,7 +6,7 @@ use App\Services\Billing\Billing;
 use App\Services\Billing\Package;
 
 /*
-   Месячные тарифы «Стандарт» и «Профессиональный»: генерации на 30 дней,
+   Месячные тарифы «Старт» и «Профи»: генерации на 30 дней,
    неиспользованные не переносятся; разовые генерации не сгорают.
 */
 
@@ -21,7 +21,7 @@ function payFor(User $user, string $package): void
     $user->refresh();
 }
 
-test('«Стандарт» — 10 генераций на 30 дней, «Профессиональный» — 40', function () {
+test('«Старт» — 10 генераций на 30 дней, «Профи» — 40', function () {
     $standard = User::factory()->create();
     payFor($standard, 'standard');
 
