@@ -127,3 +127,6 @@
     .lead-card { border-radius: 3.8mm; }
     .column-num { font-size: 36pt; }
     .numbered-num { font-size: 28pt; }
+    /* График: скруглённые столбцы, жирные линии */
+    .chart-bar { rx: 1.6px; }
+    .chart .chart-line { stroke-width: 1.5; }

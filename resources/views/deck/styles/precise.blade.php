@@ -79,3 +79,6 @@
     .column-num { font-weight: 700; font-size: 30pt; }
     .numbered-num { font-weight: 700; }
     .lead-card { border-radius: 0; }
+    /* График: прямые углы, тонкие линии */
+    .chart-bar { rx: 0; }
+    .chart .chart-line { stroke-width: 0.8; }

@@ -844,6 +844,7 @@ class PresentationController extends Controller
             ['key' => 'process', 'name' => 'Этапы'],
             ['key' => 'comparison', 'name' => 'Сравнение'],
             ['key' => 'matrix', 'name' => 'Матрица'],
+            ['key' => 'chart', 'name' => 'График'],
             ['key' => 'quote', 'name' => 'Цитата'],
             ['key' => 'closing', 'name' => 'Финальный'],
             ['key' => 'sources', 'name' => 'Источники'],

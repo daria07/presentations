@@ -74,3 +74,5 @@
     .numbered-num { color: var(--accent-ink); }
     /* Кружок номера на карточке того же цвета, что и карточка, — светлее */
     .card .bullet-mark { background: var(--paper); }
+    /* График: мягкие скругления */
+    .chart-bar { rx: 1.2px; }

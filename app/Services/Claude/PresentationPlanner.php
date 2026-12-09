@@ -4,6 +4,7 @@ namespace App\Services\Claude;
 
 use App\Models\ApiCall;
 use App\Models\Presentation;
+use App\Services\Deck\Chart;
 use App\Services\Deck\Icons;
 use App\Services\Deck\Illustrations;
 use App\Services\Deck\LayoutVariants;
@@ -19,7 +20,7 @@ class PresentationPlanner
 {
     private const LAYOUTS = [
         'title', 'bullets', 'stats', 'timeline', 'quote',
-        'comparison', 'process', 'matrix', 'bignumber', 'closing',
+        'comparison', 'process', 'matrix', 'bignumber', 'chart', 'closing',
     ];
 
     /** Сырой ответ последнего вызова — для отладки */
@@ -585,6 +586,22 @@ class PresentationPlanner
 
         $quote = Json::toArray($slide['quote'] ?? []);
 
+        // График без настоящих данных не рисуем: если есть пункты —
+        // это обычный слайд с пунктами, иначе слайд выбрасываем
+        $chart = null;
+
+        if ($layout === 'chart') {
+            $chart = Chart::normalize(Json::toArray($slide['chart'] ?? []));
+
+            if ($chart === null) {
+                if ($bullets === []) {
+                    return null;
+                }
+
+                $layout = 'bullets';
+            }
+        }
+
         // Подзаголовок, который слово в слово повторяет заголовок слайда
         // или подпись к числу, — пустая строка на слайде: модель так
         // делает на «одном числе», и слайд выглядит как опечатка
@@ -607,6 +624,7 @@ class PresentationPlanner
                 'text' => (string) $quote['text'],
                 'author' => (string) ($quote['author'] ?? ''),
             ] : null,
+            'chart' => $chart,
             'notes' => $slide['notes'] ?? null,
             // Подсказки для картинок; Illustrations::plan превратит их
             // в поле image и уберёт
@@ -849,7 +867,7 @@ class PresentationPlanner
         В презентации из восьми и более слайдов должно встретиться
         минимум четыре разных типа вёрстки.
 
-        Числовые вёрстки (stats, timeline, bignumber) — не больше двух
+        Числовые вёрстки (stats, timeline, bignumber, chart) — не больше двух
         на презентацию до восьми слайдов и не больше трёх на 10–15.
         Текста в них мало, и презентация, где каждый второй слайд —
         цифры, выходит пустой. Основа — содержательные слайды: bullets,
@@ -880,6 +898,19 @@ class PresentationPlanner
         - matrix — четыре категории, которые делятся по двум признакам.
           Ровно четыре bullets, в subheading назови оси деления.
         - quote — только подлинная цитата с настоящим автором.
+        - chart — график, только если в конспекте или тексте человека есть
+          ряд настоящих чисел одной природы: минимум три значения (по годам,
+          по странам, доли целого). Числа переносишь как есть, ничего не
+          достраиваешь и не округляешь «для красоты»; в source — откуда они.
+          Нет такого ряда — графика нет, это нормально. Не больше одного
+          графика в презентации до десяти слайдов и двух — в большей.
+          Вид выбирай по смыслу: column — сравнить величины (до восьми
+          столбцов); bar — то же, но подписи длинные; line — как величина
+          менялась во времени, от четырёх точек; donut — из чего
+          складывается целое, до шести долей. Заголовок говорит, что
+          видно на графике («Выручка выросла втрое за пять лет»),
+          а не «Динамика выручки». Единицу пиши в unit, а не в числах.
+          bullets, stats и quote у такого слайда пустые.
 
 
 

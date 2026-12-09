@@ -41,6 +41,18 @@ type SlideImage = {
     failed?: boolean;
 };
 
+/* График (Chart на сервере). Значения из полей ввода — строки,
+   сервер сам разберёт «12,5» и «1 200» */
+type ChartSeries = { name: string; values: (number | string | null)[] };
+
+type ChartData = {
+    type: string;
+    unit: string;
+    labels: string[];
+    series: ChartSeries[];
+    source: string;
+};
+
 type Slide = {
     layout: string;
     heading: string;
@@ -55,6 +67,7 @@ type Slide = {
     hidden?: boolean;
     /** Раскладка внутри вёрстки (LayoutVariants): только пункты и обложка */
     variant?: string | null;
+    chart?: ChartData | null;
 };
 
 const props = defineProps<{
@@ -346,6 +359,78 @@ function addStat(slide: Slide) {
     if (slide.stats.length >= 4) return;
     slide.stats.push({ value: '', label: '' });
 }
+
+/* ---------- График ---------- */
+
+const CHART_TYPES = [
+    { key: 'column', name: 'Столбцы' },
+    { key: 'bar', name: 'Горизонтальные полосы' },
+    { key: 'line', name: 'Линия' },
+    { key: 'donut', name: 'Кольцо (доли целого)' },
+];
+
+const CHART_MAX_LABELS = 8;
+const CHART_MAX_SERIES = 3;
+
+const usesChart = (layout: string) => layout === 'chart';
+
+/*
+   Слайд переключили на «График» — даём заготовку. Если на слайде
+   были числа (stats), берём их: подписи — в подписи, значения — в ряд.
+*/
+function ensureChart(slide: Slide) {
+    if (slide.chart) return;
+
+    const stats = slide.stats.filter((s) => s.value || s.label);
+
+    slide.chart =
+        stats.length >= 2
+            ? {
+                  type: 'column',
+                  unit: '',
+                  labels: stats.map((s) => s.label),
+                  series: [{ name: '', values: stats.map((s) => s.value) }],
+                  source: '',
+              }
+            : {
+                  type: 'column',
+                  unit: '',
+                  labels: ['2023', '2024', '2025'],
+                  series: [{ name: '', values: [null, null, null] }],
+                  source: '',
+              };
+}
+
+function addChartRow(chart: ChartData) {
+    if (chart.labels.length >= CHART_MAX_LABELS) return;
+    chart.labels.push('');
+    chart.series.forEach((s) => s.values.push(null));
+}
+
+function removeChartRow(chart: ChartData, row: number) {
+    chart.labels.splice(row, 1);
+    chart.series.forEach((s) => s.values.splice(row, 1));
+}
+
+function addChartSeries(chart: ChartData) {
+    if (chart.series.length >= CHART_MAX_SERIES || chart.type === 'donut') {
+        return;
+    }
+
+    chart.series.push({ name: '', values: chart.labels.map(() => null) });
+}
+
+watch(
+    () => slides.value[active.value]?.layout,
+    (layout) => {
+        const slide = slides.value[active.value];
+
+        if (slide && layout && usesChart(layout)) {
+            ensureChart(slide);
+        }
+    },
+    { immediate: true },
+);
 
 /* ---------- Иллюстрации ---------- */
 
@@ -804,6 +889,170 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                             <Plus class="size-4" />
                             Число
                         </Button>
+                    </div>
+
+                    <!-- График: вид, единица, таблица значений, источник -->
+                    <div
+                        v-if="
+                            usesChart(slides[active].layout) &&
+                            slides[active].chart
+                        "
+                        class="space-y-4"
+                    >
+                        <div class="flex gap-2">
+                            <Field label="Вид графика" class="flex-1">
+                                <SelectNative
+                                    v-model="slides[active].chart!.type"
+                                >
+                                    <option
+                                        v-for="t in CHART_TYPES"
+                                        :key="t.key"
+                                        :value="t.key"
+                                    >
+                                        {{ t.name }}
+                                    </option>
+                                </SelectNative>
+                            </Field>
+                            <Field label="Единица" class="w-32">
+                                <Input
+                                    v-model="slides[active].chart!.unit"
+                                    placeholder="%, млн ₽"
+                                />
+                            </Field>
+                        </div>
+
+                        <div class="space-y-2">
+                            <Label>Данные</Label>
+                            <p
+                                v-if="slides[active].chart!.type === 'donut'"
+                                class="text-muted-foreground text-xs"
+                            >
+                                Кольцо показывает доли одного целого: один ряд,
+                                до шести частей.
+                            </p>
+
+                            <!-- Заголовки рядов -->
+                            <div
+                                v-if="slides[active].chart!.type !== 'donut'"
+                                class="flex gap-2"
+                            >
+                                <div class="w-32 flex-none" />
+                                <div
+                                    v-for="(series, ci) in slides[active].chart!
+                                        .series"
+                                    :key="ci"
+                                    class="flex min-w-0 flex-1 items-center gap-1"
+                                >
+                                    <Input
+                                        v-model="series.name"
+                                        :placeholder="`Ряд ${ci + 1}`"
+                                        class="h-9 text-xs"
+                                    />
+                                    <Button
+                                        v-if="
+                                            slides[active].chart!.series
+                                                .length > 1
+                                        "
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label="Убрать ряд"
+                                        @click="
+                                            slides[active].chart!.series.splice(
+                                                ci,
+                                                1,
+                                            )
+                                        "
+                                    >
+                                        <Trash2 class="size-3.5" />
+                                    </Button>
+                                </div>
+                                <div class="w-8 flex-none" />
+                            </div>
+
+                            <!-- Строки: подпись и значения рядов -->
+                            <div
+                                v-for="(label, ri) in slides[active].chart!
+                                    .labels"
+                                :key="ri"
+                                class="flex gap-2"
+                            >
+                                <Input
+                                    v-model="slides[active].chart!.labels[ri]"
+                                    placeholder="Подпись"
+                                    class="h-9 w-32 flex-none"
+                                />
+                                <Input
+                                    v-for="(series, ci) in slides[
+                                        active
+                                    ].chart!.series.slice(
+                                        0,
+                                        slides[active].chart!.type === 'donut'
+                                            ? 1
+                                            : undefined,
+                                    )"
+                                    :key="ci"
+                                    v-model="series.values[ri]"
+                                    inputmode="decimal"
+                                    placeholder="0"
+                                    class="h-9 min-w-0 flex-1 tabular-nums"
+                                />
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label="Убрать строку"
+                                    :disabled="
+                                        slides[active].chart!.labels.length <= 2
+                                    "
+                                    @click="
+                                        removeChartRow(
+                                            slides[active].chart!,
+                                            ri,
+                                        )
+                                    "
+                                >
+                                    <Trash2 class="size-3.5" />
+                                </Button>
+                            </div>
+
+                            <div class="flex gap-2">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    :disabled="
+                                        slides[active].chart!.labels.length >=
+                                        CHART_MAX_LABELS
+                                    "
+                                    @click="addChartRow(slides[active].chart!)"
+                                >
+                                    <Plus class="size-4" />
+                                    Строка
+                                </Button>
+                                <Button
+                                    v-if="
+                                        slides[active].chart!.type !== 'donut'
+                                    "
+                                    variant="outline"
+                                    size="sm"
+                                    :disabled="
+                                        slides[active].chart!.series.length >=
+                                        CHART_MAX_SERIES
+                                    "
+                                    @click="
+                                        addChartSeries(slides[active].chart!)
+                                    "
+                                >
+                                    <Plus class="size-4" />
+                                    Ряд для сравнения
+                                </Button>
+                            </div>
+                        </div>
+
+                        <Field label="Источник данных">
+                            <Input
+                                v-model="slides[active].chart!.source"
+                                placeholder="Росстат, отчёт компании за 2024 год"
+                            />
+                        </Field>
                     </div>
 
                     <!-- Цитата -->

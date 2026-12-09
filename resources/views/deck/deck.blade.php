@@ -346,6 +346,66 @@
     .lead-item > :last-child { flex: 1; min-width: 0; }
     .lead-item .bullet-text { max-width: none; }
 
+    /* ---------- chart: график (Chart::svg) ----------
+
+       Холст графика растягивается на всё место под заголовком и
+       вписывается в него с сохранением пропорций. Цвета — из гаммы:
+       первый ряд — акцент, второй — цвет обложки, третий — светлый
+       акцент. Доли кольца — те же цвета и их светлые оттенки. */
+
+    .chart-body { min-height: 0; gap: 3mm; }
+    .chart-wrap { flex: 1; min-height: 0; display: flex; }
+    .chart-wrap svg { width: 100%; height: 100%; overflow: visible; }
+
+    .chart-meta {
+        flex: none;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8mm;
+        font-size: 10pt;
+        color: var(--muted);
+    }
+    .chart-legend-row { display: flex; gap: 7mm; flex-wrap: wrap; }
+    .chart-legend-item { display: inline-flex; align-items: center; gap: 2.2mm; color: var(--ink); font-weight: 600; }
+    .chart-swatch { width: 3.4mm; height: 3.4mm; border-radius: 0.8mm; display: inline-block; }
+
+    .chart-source { flex: none; font-size: 8.5pt; color: var(--muted); }
+    .chart-empty { font-size: 13pt; color: var(--muted); }
+
+    .chart text { font-family: var(--font-body), sans-serif; fill: var(--muted); }
+    .chart .chart-value { font-family: var(--font-display), sans-serif; font-weight: 700; fill: var(--ink); }
+    .chart .chart-label, .chart .chart-legend { fill: var(--ink); }
+    .chart .chart-share { font-family: var(--font-display), sans-serif; font-weight: 800; fill: var(--ink); }
+    .chart .chart-tick, .chart .chart-muted { fill: var(--muted); }
+
+    .chart-grid { stroke: var(--rule); stroke-width: 0.25; }
+    .chart-axis { stroke: var(--muted); stroke-width: 0.35; opacity: .6; }
+    .chart-bar { rx: 0.8px; }
+    .chart .chart-line { fill: none; stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round; }
+    .chart-dot { stroke: var(--paper); stroke-width: 0.7; }
+    .chart-area { fill: var(--accent); opacity: .1; }
+    .chart-slice { stroke: var(--paper); stroke-width: 0.8; }
+    .chart-slice[fill="none"] { stroke-width: 18; }
+
+    .chart-s0, .chart-swatch--s0 { fill: var(--accent); stroke: var(--accent); background: var(--accent); }
+    .chart-s1, .chart-swatch--s1 { fill: var(--cover-bg); stroke: var(--cover-bg); background: var(--cover-bg); }
+    .chart-s2, .chart-swatch--s2 {
+        fill: color-mix(in srgb, var(--accent) 45%, var(--paper));
+        stroke: color-mix(in srgb, var(--accent) 45%, var(--paper));
+        background: color-mix(in srgb, var(--accent) 45%, var(--paper));
+    }
+    .chart-bar.chart-s0, .chart-bar.chart-s1, .chart-bar.chart-s2 { stroke: none; }
+    .chart-dot.chart-s0, .chart-dot.chart-s1, .chart-dot.chart-s2 { stroke: var(--paper); }
+
+    .chart-p0 { fill: var(--accent); }
+    .chart-p1 { fill: var(--cover-bg); }
+    .chart-p2 { fill: color-mix(in srgb, var(--accent) 55%, var(--paper)); }
+    .chart-p3 { fill: color-mix(in srgb, var(--cover-bg) 50%, var(--paper)); }
+    .chart-p4 { fill: color-mix(in srgb, var(--accent) 25%, var(--paper)); }
+    .chart-p5 { fill: var(--muted); }
+    circle.chart-slice { stroke: var(--accent); }
+
     /* ---------- stats ---------- */
 
     .stats { display: flex; gap: 8mm; }

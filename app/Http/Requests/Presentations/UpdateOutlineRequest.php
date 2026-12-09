@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Presentations;
 
+use App\Services\Deck\Chart;
 use App\Services\Deck\Icons;
 use App\Services\Deck\LayoutVariants;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,7 +16,7 @@ class UpdateOutlineRequest extends FormRequest
 {
     private const LAYOUTS = [
         'title', 'bullets', 'stats', 'timeline', 'quote',
-        'comparison', 'process', 'matrix', 'bignumber', 'closing', 'sources',
+        'comparison', 'process', 'matrix', 'bignumber', 'chart', 'closing', 'sources',
     ];
 
     public function rules(): array
@@ -70,6 +71,20 @@ class UpdateOutlineRequest extends FormRequest
             'slides.*.quote' => ['nullable', 'array'],
             'slides.*.quote.text' => ['nullable', 'string', 'max:400'],
             'slides.*.quote.author' => ['nullable', 'string', 'max:120'],
+
+            // График. Числа из полей ввода приходят строками — допускаем
+            // и их: Chart::normalize при рисовании разберёт «12,5»
+            'slides.*.chart' => ['nullable', 'array'],
+            'slides.*.chart.type' => ['nullable', 'string', 'in:'.implode(',', Chart::TYPES)],
+            'slides.*.chart.unit' => ['nullable', 'string', 'max:20'],
+            'slides.*.chart.source' => ['nullable', 'string', 'max:200'],
+            'slides.*.chart.labels' => ['nullable', 'array', 'max:'.Chart::MAX_LABELS],
+            'slides.*.chart.labels.*' => ['nullable', 'string', 'max:40'],
+            'slides.*.chart.series' => ['nullable', 'array', 'max:'.Chart::MAX_SERIES],
+            'slides.*.chart.series.*' => ['array'],
+            'slides.*.chart.series.*.name' => ['nullable', 'string', 'max:40'],
+            'slides.*.chart.series.*.values' => ['nullable', 'array', 'max:'.Chart::MAX_LABELS],
+            'slides.*.chart.series.*.values.*' => ['nullable', 'max:30'],
 
             // Список источников. Только http(s): ссылка станет кликабельной
             // в PDF и в просмотре, и javascript: туда попасть не должен

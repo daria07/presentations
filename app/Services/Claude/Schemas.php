@@ -206,14 +206,15 @@ class Schemas
                                 'enum' => [
                                     'title', 'bullets', 'stats', 'timeline',
                                     'quote', 'comparison', 'process', 'matrix',
-                                    'bignumber', 'closing',
+                                    'bignumber', 'chart', 'closing',
                                 ],
                                 'description' => 'Тип вёрстки. bullets — перечисление; '
                                     .'stats — несколько чисел; bignumber — одно число, '
                                     .'которое стоит выделить; timeline — события по годам; '
                                     .'process — этапы, идущие один за другим; '
                                     .'comparison — два подхода рядом; matrix — четыре '
-                                    .'категории по двум осям; quote — цитата.',
+                                    .'категории по двум осям; quote — цитата; '
+                                    .'chart — график по ряду настоящих чисел.',
                             ],
                             'heading' => [
                                 'type' => 'string',
@@ -274,6 +275,57 @@ class Schemas
                                     'author' => ['type' => 'string'],
                                 ],
                                 'required' => ['text', 'author'],
+                            ],
+                            'chart' => [
+                                'type' => 'object',
+                                'description' => 'Только для layout chart.',
+                                'properties' => [
+                                    'type' => [
+                                        'type' => 'string',
+                                        'enum' => ['column', 'bar', 'line', 'donut'],
+                                        'description' => 'column — столбцы: сравнить величины по '
+                                            .'категориям или годам; bar — горизонтальные полосы: '
+                                            .'то же, когда подписи длинные (страны, компании); '
+                                            .'line — изменение во времени, от четырёх точек; '
+                                            .'donut — доли одного целого, сумма около 100%.',
+                                    ],
+                                    'unit' => [
+                                        'type' => 'string',
+                                        'description' => 'Единица значений: «%», «млн ₽», «тыс. чел.», '
+                                            .'«°C». Пустая строка, если это просто количество.',
+                                    ],
+                                    'labels' => [
+                                        'type' => 'array',
+                                        'maxItems' => 8,
+                                        'description' => 'Подписи по оси или долей: годы, месяцы, '
+                                            .'названия. От двух до восьми, до 25 знаков каждая.',
+                                        'items' => ['type' => 'string'],
+                                    ],
+                                    'series' => [
+                                        'type' => 'array',
+                                        'maxItems' => 3,
+                                        'description' => 'Ряды значений, по одному числу на каждую '
+                                            .'подпись. Обычно один ряд; два-три — только чтобы '
+                                            .'сравнить (план и факт, две страны). У donut ровно один.',
+                                        'items' => [
+                                            'type' => 'object',
+                                            'properties' => [
+                                                'name' => ['type' => 'string'],
+                                                'values' => [
+                                                    'type' => 'array',
+                                                    'items' => ['type' => 'number'],
+                                                ],
+                                            ],
+                                            'required' => ['name', 'values'],
+                                        ],
+                                    ],
+                                    'source' => [
+                                        'type' => 'string',
+                                        'description' => 'Откуда числа: организация, отчёт, исследование. '
+                                            .'Как в конспекте или источнике.',
+                                    ],
+                                ],
+                                'required' => ['type', 'unit', 'labels', 'series', 'source'],
                             ],
                             'notes' => [
                                 'type' => 'string',
