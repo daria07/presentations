@@ -27,6 +27,10 @@ class ClaudeClient
         private readonly string $model,
         private readonly int $priceInput,
         private readonly int $priceOutput,
+        // Запасная модель: если основная недоступна (канал занят, модель
+        // сняли, шлюз упал), тот же запрос уходит ей — презентация
+        // соберётся, а не упадёт с ошибкой
+        private readonly ?string $fallbackModel = null,
     ) {}
 
     public static function make(): self
@@ -43,6 +47,7 @@ class ClaudeClient
             model: $config['model'],
             priceInput: (int) $config['price_input'],
             priceOutput: (int) $config['price_output'],
+            fallbackModel: filled($config['fallback_model'] ?? null) ? (string) $config['fallback_model'] : null,
         );
     }
 
@@ -167,9 +172,12 @@ class ClaudeClient
         string $toolName,
         int $maxTokens,
         bool $forceTool = true,
+        ?string $model = null,
     ): array {
+        $model ??= $this->model;
+
         $payload = [
-            'model' => $this->model,
+            'model' => $model,
             'max_tokens' => $maxTokens,
             'system' => $system,
             'messages' => $messages,
@@ -191,10 +199,31 @@ class ClaudeClient
             'stream' => true,
         ];
 
+        // Основная модель недоступна — тот же запрос запасной. Только
+        // при сбоях канала: сеть, перегрузка, «модели нет», 5xx. На
+        // ошибку в самом запросе (400) запасная ответит так же
+        $useFallback = fn (int $status) => $this->fallbackModel !== null
+            && $model !== $this->fallbackModel
+            && ($status === 0 || $status === 404 || $status === 429 || $status >= 500);
+
+        $toFallback = function (string $reason) use ($system, $messages, $tools, $toolName, $maxTokens, $forceTool, $model): array {
+            Log::warning('Claude: основная модель недоступна, пробуем запасную', [
+                'model' => $model,
+                'fallback' => $this->fallbackModel,
+                'reason' => mb_substr($reason, 0, 300),
+            ]);
+
+            return $this->send($system, $messages, $tools, $toolName, $maxTokens, $forceTool, $this->fallbackModel);
+        };
+
         try {
             $response = $this->request()->post($this->baseUrl.'/v1/messages', $payload);
         } catch (Throwable $e) {
             Log::error('Claude: запрос не ушёл', ['error' => $e->getMessage()]);
+
+            if ($useFallback(0)) {
+                return $toFallback($e->getMessage());
+            }
 
             throw new ClaudeException('Сеть недоступна: '.$e->getMessage(), previous: $e);
         }
@@ -210,10 +239,14 @@ class ClaudeClient
             // мягко, вместо того чтобы падать на ровном месте
             if ($forceTool && $response->status() === 400 && str_contains($error, 'tool_choice')) {
                 Log::warning('Claude: шлюз не принимает принудительный tool_choice, пробуем auto', [
-                    'model' => $this->model,
+                    'model' => $model,
                 ]);
 
-                return $this->send($system, $messages, $tools, $toolName, $maxTokens, forceTool: false);
+                return $this->send($system, $messages, $tools, $toolName, $maxTokens, forceTool: false, model: $model);
+            }
+
+            if ($useFallback($response->status())) {
+                return $toFallback("{$response->status()}: {$error}");
             }
 
             throw new ClaudeException(
@@ -222,7 +255,16 @@ class ClaudeClient
             );
         }
 
-        $body = $this->readBody($response);
+        try {
+            $body = $this->readBody($response);
+        } catch (ClaudeException $e) {
+            // Поток оборвался на середине — тоже сбой канала
+            if ($useFallback($e->getCode())) {
+                return $toFallback($e->getMessage());
+            }
+
+            throw $e;
+        }
 
         // Если модель упёрлась в лимит, JSON инструмента приходит
         // оборванным на середине — молча пропускать это нельзя.

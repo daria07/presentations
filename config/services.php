@@ -29,6 +29,8 @@ return [
         // через посредника — адрес шлюза. Путь /v1/messages добавляется сам.
         'base_url' => rtrim((string) env('LLM_BASE_URL', env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com')), '/'),
         'model' => env('LLM_MODEL', env('ANTHROPIC_MODEL', 'claude-sonnet-5-5')),
+        // Запасная модель, если основная недоступна. Пусто — без запасной
+        'fallback_model' => env('LLM_FALLBACK_MODEL'),
         // Цены за миллион токенов, в сотых доли цента: 10000 = $1.
         // Задаются по тарифу шлюза, а не по прайсу Anthropic.
         'price_input' => env('LLM_PRICE_INPUT', env('ANTHROPIC_PRICE_INPUT', 2700)),

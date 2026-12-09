@@ -231,7 +231,7 @@ final class Chart
     {
         $n = count($chart['labels']);
         $m = count($chart['series']);
-        [$lo, $hi] = self::scale($chart['series']);
+        [$lo, $hi] = self::scale($chart['series'], headroom: false);
 
         // Колонка подписей — по самой длинной, но не шире трети холста
         // (длинные — в две строки, но не уже самого длинного слова)
@@ -437,7 +437,7 @@ final class Chart
      * @param  list<array{name: string, values: list<float|null>}>  $series
      * @return array{0: float, 1: float, 2: float}
      */
-    private static function scale(array $series, bool $zero = true): array
+    private static function scale(array $series, bool $zero = true, bool $headroom = true): array
     {
         $values = array_values(array_filter(
             array_merge(...array_map(fn ($s) => $s['values'], $series)),
@@ -471,11 +471,13 @@ final class Chart
         // Запас под подписи значений: сверху — если есть столбцы вверх,
         // снизу — если вниз. Когда все значения отрицательные, верх —
         // ровно ноль: лишнее деление «2» над нулём только путает
-        if ($max > 0 && $hi - $max < $step * 0.15) {
+        // У полос подпись стоит справа от конца, под неё есть поле —
+        // лишнее деление там только сжимает полосы и оставляет пустую треть
+        if ($headroom && $max > 0 && $hi - $max < $step * 0.15) {
             $hi += $step;
         }
 
-        if ($min < 0 && $min - $lo < $step * 0.15) {
+        if ($headroom && $min < 0 && $min - $lo < $step * 0.15) {
             $lo -= $step;
         }
 

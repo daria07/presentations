@@ -6,6 +6,7 @@ use App\Services\Claude\StreamReader;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 
 /*
    Ответ модели приходит потоком (SSE): иначе шлюз рвёт соединение
@@ -112,4 +113,36 @@ test('если шлюз сильно занизил вход, считаем е�
     // 10 000 знаков промпта — это больше трёх тысяч токенов, а не восемь
     expect($result->inputTokens)->toBeGreaterThan(3000)
         ->and($result->cost)->toBeGreaterThan(0);
+});
+
+test('основная модель недоступна — запрос уходит запасной', function () {
+    Sleep::fake();
+
+    Http::fakeSequence('gw.test/*')
+        ->push(['error' => ['message' => 'No available channel for model']], 503)
+        ->push(['error' => ['message' => 'No available channel for model']], 503)
+        ->push(['error' => ['message' => 'No available channel for model']], 503)
+        ->push([
+            'model' => 'claude-backup',
+            'stop_reason' => 'tool_use',
+            'usage' => ['input_tokens' => 5, 'output_tokens' => 7],
+            'content' => [['type' => 'tool_use', 'name' => 'build_outline', 'input' => ['title' => 'T']]],
+        ]);
+
+    $client = new ClaudeClient('k', 'https://gw.test', 'claude-main', 30000, 150000, 'claude-backup');
+
+    expect($client->structured('sys', 'p', ['type' => 'object'], 'build_outline', 'd')->data)->toBe(['title' => 'T']);
+
+    Http::assertSent(fn (Request $r) => $r['model'] === 'claude-backup');
+});
+
+test('ошибка в самом запросе (400) запасную не трогает', function () {
+    Http::fake(['gw.test/*' => Http::response(['error' => ['message' => 'bad schema']], 400)]);
+
+    $client = new ClaudeClient('k', 'https://gw.test', 'claude-main', 30000, 150000, 'claude-backup');
+
+    expect(fn () => $client->structured('sys', 'p', ['type' => 'object'], 'build_outline', 'd'))
+        ->toThrow(ClaudeException::class);
+
+    Http::assertNotSent(fn (Request $r) => $r['model'] === 'claude-backup');
 });
