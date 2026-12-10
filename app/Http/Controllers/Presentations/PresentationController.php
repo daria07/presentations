@@ -135,6 +135,11 @@ class PresentationController extends Controller
             'themes' => Looks::themes(),
             'palettes' => Looks::palettes(),
             'templates' => Templates::forUi(),
+            // Правки через ИИ прямо на странице презентации
+            'aiEdits' => [
+                'limit' => $request->user()->aiEditsLimit(),
+                'used' => $presentation->aiEdits()->whereIn('status', [AiEdit::PENDING, AiEdit::DONE])->count(),
+            ],
             'credits' => $request->user()->balance(),
             'trialAvailable' => ! $request->user()->trial_used,
             // Для подсказки на закрытых кнопках: «Открыть за 199 ₽»
@@ -542,7 +547,7 @@ class PresentationController extends Controller
      * запуска браузера. PDF перепечатывается в фоне: он нужен только
      * при скачивании, и заставлять ждать его ради опечатки незачем.
      */
-    public function updateOutline(UpdateOutlineRequest $request, Presentation $presentation): RedirectResponse
+    public function updateOutline(UpdateOutlineRequest $request, Presentation $presentation): RedirectResponse|JsonResponse
     {
         $this->authorize('update', $presentation);
 
@@ -552,9 +557,11 @@ class PresentationController extends Controller
         $limit = max(self::FREE_MAX_SLIDES, count($presentation->outline['slides'] ?? []));
 
         if ($presentation->isLocked() && count((array) $request->input('slides', [])) > $limit) {
-            return back()->withErrors([
-                'slides' => 'В бесплатной версии — до '.self::FREE_MAX_SLIDES.' слайдов. Больше — в полной версии.',
-            ]);
+            $message = 'В бесплатной версии — до '.self::FREE_MAX_SLIDES.' слайдов. Больше — в полной версии.';
+
+            return $request->wantsJson()
+                ? response()->json(['message' => $message, 'errors' => ['slides' => [$message]]], 422)
+                : back()->withErrors(['slides' => $message]);
         }
 
         $title = $request->string('title')->trim()->value();
@@ -587,6 +594,15 @@ class PresentationController extends Controller
         $presentation->pruneImages();
 
         RenderPresentation::dispatch($presentation);
+
+        // Страница презентации сохраняет правки сама, без перехода:
+        // ей нужен только ответ, сколько шагов можно отменить
+        if ($request->wantsJson()) {
+            return response()->json([
+                'undoCount' => $presentation->history()->count(),
+                'redoCount' => 0,
+            ]);
+        }
 
         return back()->with('toast', [
             'type' => 'success',
@@ -650,6 +666,8 @@ class PresentationController extends Controller
             palette: $presentation->palette,
             // Ещё собирается: картинки, что рисуются, — заглушкой
             drafting: $draft === null && ! $presentation->isReady(),
+            // Черновик приходит только из редактора — там тексты правят прямо на слайде
+            editable: $draft !== null,
         ))
             ->header('Content-Type', 'text/html; charset=utf-8')
             // Превью собирается на лету из шаблонов и настроек. Кэш здесь
@@ -867,6 +885,10 @@ class PresentationController extends Controller
             'editUrl' => filled($presentation->outline['slides'] ?? null)
                 ? route('presentations.edit', $presentation)
                 : null,
+            // Сколько правок можно отменить кнопкой «Отменить» — по истории версий
+            'undoCount' => $presentation->exists ? $presentation->history()->count() : 0,
+            // Сколько отменённых шагов можно вернуть
+            'redoCount' => $presentation->exists ? $presentation->redos()->count() : 0,
         ];
     }
 

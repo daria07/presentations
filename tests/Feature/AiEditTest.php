@@ -226,3 +226,155 @@ test('картинки из прежних версий не удаляются 
 
     expect($disk->exists("{$dir}/old.jpg"))->toBeTrue();
 });
+
+test('страница презентации сохраняет правку без перехода и отменяет шаг за шагом', function () {
+    Queue::fake();
+    $presentation = editableDeck();
+    $user = $presentation->user;
+
+    $put = function (string $heading) use ($presentation, $user) {
+        $slides = $presentation->refresh()->outline['slides'];
+        $slides[1]['heading'] = $heading;
+
+        return $this->actingAs($user)->putJson(route('presentations.outline', $presentation), [
+            'title' => 'Пётр I', 'subtitle' => null, 'slides' => $slides,
+        ]);
+    };
+
+    $put('Первая правка')->assertOk()->assertJson(['undoCount' => 1]);
+    $put('Вторая правка')->assertOk()->assertJson(['undoCount' => 2]);
+
+    $this->actingAs($user)->postJson(route('presentations.undo', $presentation))
+        ->assertOk()
+        ->assertJsonPath('outline.slides.1.heading', 'Первая правка')
+        ->assertJson(['undoCount' => 1]);
+
+    $this->actingAs($user)->postJson(route('presentations.undo', $presentation))
+        ->assertOk()
+        ->assertJsonPath('outline.slides.1.heading', 'Реформы')
+        ->assertJson(['undoCount' => 0]);
+
+    $this->actingAs($user)->postJson(route('presentations.undo', $presentation))
+        ->assertStatus(422);
+
+    expect($presentation->refresh()->outline['slides'][1]['heading'])->toBe('Реформы');
+});
+
+test('отмена текста не перекрашивает презентацию', function () {
+    Queue::fake();
+    $presentation = editableDeck();
+    $presentation->update(['theme' => 'bold', 'palette' => 'clay']);
+    $presentation->rememberVersion('edit');
+    $presentation->update(['theme' => 'soft', 'palette' => 'wine']);
+
+    $this->actingAs($presentation->user)->postJson(route('presentations.undo', $presentation))
+        ->assertOk()
+        ->assertJson(['theme' => 'soft', 'palette' => 'wine']);
+});
+
+test('чужую презентацию отменить нельзя', function () {
+    $presentation = editableDeck();
+    $presentation->rememberVersion('edit');
+
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('presentations.undo', $presentation))
+        ->assertForbidden();
+});
+
+test('просьба не про текст не меняет слайды и не идёт в счёт', function () {
+    Http::fake(['gw.test/*' => editReply([
+        'slides' => [],
+        'nothing_done' => true,
+        'note' => 'Картинки ИИ не меняет — убрать её можно в редакторе.',
+    ])]);
+
+    $presentation = editableDeck();
+    $edit = $presentation->aiEdits()->create([
+        'user_id' => $presentation->user_id, 'instruction' => 'поменяй картинку',
+        'source' => draftOf($presentation), 'status' => AiEdit::PENDING,
+    ]);
+
+    (new EditWithAi($edit))->handle();
+
+    expect($edit->refresh()->status)->toBe(AiEdit::FAILED)
+        ->and($edit->error)->toContain('Картинки');
+
+    $this->actingAs($presentation->user)
+        ->getJson(route('presentations.ai-edits.show', [$presentation, $edit]))
+        ->assertJson(['left' => 3]);
+});
+
+test('частые запросы к превью не съедают лимит частоты правок через ИИ', function () {
+    Queue::fake();
+    $presentation = editableDeck();
+
+    foreach (range(1, 15) as $i) {
+        $this->actingAs($presentation->user)->getJson(route('presentations.status', $presentation))->assertOk();
+    }
+
+    $this->actingAs($presentation->user)
+        ->postJson(route('presentations.ai-edits.store', $presentation), ['instruction' => 'сделай короче', ...draftOf($presentation)])
+        ->assertStatus(202);
+});
+
+test('по просьбе указать автора ИИ пишет его в строку авторства на обложке', function () {
+    Http::fake(['gw.test/*' => editReply(['slides' => [
+        ['source' => 0, 'layout' => 'title', 'heading' => 'Пётр I', 'notes' => '', 'author' => 'Анна Петрова, 10 «Б»'],
+    ]])]);
+
+    $presentation = editableDeck();
+    $edit = $presentation->aiEdits()->create([
+        'user_id' => $presentation->user_id, 'instruction' => 'укажи автора: Анна Петрова, 10 «Б»',
+        'slide_index' => 0, 'source' => draftOf($presentation), 'status' => AiEdit::PENDING,
+    ]);
+
+    (new EditWithAi($edit))->handle();
+
+    $cover = $edit->refresh()->result['slides'][0];
+
+    expect($cover['author'])->toBe('Анна Петрова, 10 «Б»')
+        ->and($cover['heading'])->toBe('Пётр I')
+        ->and($cover['image']['path'])->toBe('presentations/1/images/cover.jpg');
+});
+
+test('«Вернуть» возвращает отменённое, новая правка его обнуляет', function () {
+    Queue::fake();
+    $presentation = editableDeck();
+    $user = $presentation->user;
+
+    $put = function (string $heading) use ($presentation, $user) {
+        $slides = $presentation->refresh()->outline['slides'];
+        $slides[1]['heading'] = $heading;
+
+        return $this->actingAs($user)->putJson(route('presentations.outline', $presentation), [
+            'title' => 'Пётр I', 'subtitle' => null, 'slides' => $slides,
+        ]);
+    };
+
+    $put('Первая');
+    $put('Вторая');
+
+    $this->actingAs($user)->postJson(route('presentations.undo', $presentation))
+        ->assertJson(['undoCount' => 1, 'redoCount' => 1]);
+    $this->actingAs($user)->postJson(route('presentations.undo', $presentation))
+        ->assertJsonPath('outline.slides.1.heading', 'Реформы')
+        ->assertJson(['undoCount' => 0, 'redoCount' => 2]);
+
+    $this->actingAs($user)->postJson(route('presentations.redo', $presentation))
+        ->assertJsonPath('outline.slides.1.heading', 'Первая')
+        ->assertJson(['undoCount' => 1, 'redoCount' => 1]);
+    $this->actingAs($user)->postJson(route('presentations.redo', $presentation))
+        ->assertJsonPath('outline.slides.1.heading', 'Вторая')
+        ->assertJson(['undoCount' => 2, 'redoCount' => 0]);
+
+    $this->actingAs($user)->postJson(route('presentations.undo', $presentation));
+    $put('Третья')->assertJson(['redoCount' => 0]);
+
+    expect($presentation->redos()->count())->toBe(0);
+
+    $this->actingAs($user)->postJson(route('presentations.redo', $presentation))->assertStatus(422);
+
+    // Шаги «Вернуть» в списке версий не показываем
+    $this->actingAs($user)->getJson(route('presentations.versions', $presentation))
+        ->assertJsonCount($presentation->history()->count(), 'versions');
+});

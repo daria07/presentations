@@ -35,9 +35,9 @@
         <div class="lead">
             <div class="lead-main">
                 <div class="lead-head">
-                    <h2>{{ $slide['heading'] }}</h2>
+                    <h2{!! $edit('heading') !!}>{{ $slide['heading'] }}</h2>
                     @if (filled($slide['subheading'] ?? null))
-                        <p class="subheading">{{ $slide['subheading'] }}</p>
+                        <p class="subheading"{!! $edit('subheading') !!}>{{ $slide['subheading'] }}</p>
                     @endif
                 </div>
                 <div class="lead-card">
@@ -46,8 +46,8 @@
                     @else
                         <div class="lead-card-bar"></div>
                     @endif
-                    <div class="lead-card-title">{{ $bullets[0]['title'] }}</div>
-                    <div class="lead-card-text">{{ $bullets[0]['text'] }}</div>
+                    <div class="lead-card-title"{!! $edit('bullets.0.title') !!}>{{ $bullets[0]['title'] }}</div>
+                    <div class="lead-card-text"{!! $edit('bullets.0.text') !!}>{{ $bullets[0]['text'] }}</div>
                 </div>
             </div>
             <div class="lead-rest">
@@ -55,8 +55,8 @@
                     <div class="lead-item">
                         {!! $mark($b, $n + 1) !!}
                         <div>
-                            <div class="bullet-title">{{ $b['title'] }}</div>
-                            <div class="bullet-text">{{ $b['text'] }}</div>
+                            <div class="bullet-title"{!! $edit('bullets.'.($loop->index + 1).'.title') !!}>{{ $b['title'] }}</div>
+                            <div class="bullet-text"{!! $edit('bullets.'.($loop->index + 1).'.text') !!}>{{ $b['text'] }}</div>
                         </div>
                     </div>
                 @endforeach
@@ -64,9 +64,9 @@
         </div>
     @else
         <div class="head">
-            <h2>{{ $slide['heading'] }}</h2>
+            <h2{!! $edit('heading') !!}>{{ $slide['heading'] }}</h2>
             @if (filled($slide['subheading'] ?? null))
-                <p class="subheading">{{ $slide['subheading'] }}</p>
+                <p class="subheading"{!! $edit('subheading') !!}>{{ $slide['subheading'] }}</p>
             @endif
         </div>
         <div class="body">
@@ -77,8 +77,8 @@
                         @foreach ($bullets as $n => $b)
                             <div class="card">
                                 {!! $mark($b, $n) !!}
-                                <div class="bullet-title">{{ $b['title'] }}</div>
-                                <div class="bullet-text">{{ $b['text'] }}</div>
+                                <div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
+                                <div class="bullet-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
                             </div>
                         @endforeach
                     </div>
@@ -90,8 +90,8 @@
                         @foreach ($bullets as $n => $b)
                             <div class="column">
                                 <div class="column-num">{{ str_pad((string) ($n + 1), 2, '0', STR_PAD_LEFT) }}</div>
-                                <div class="bullet-title">{{ $b['title'] }}</div>
-                                <div class="bullet-text">{{ $b['text'] }}</div>
+                                <div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
+                                <div class="bullet-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
                             </div>
                         @endforeach
                     </div>
@@ -104,8 +104,8 @@
                             <div class="numbered-item">
                                 <div class="numbered-num">{{ $n + 1 }}</div>
                                 <div>
-                                    <div class="bullet-title">{{ $b['title'] }}</div>
-                                    <div class="bullet-text">{{ $b['text'] }}</div>
+                                    <div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
+                                    <div class="bullet-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
                                 </div>
                             </div>
                         @endforeach
@@ -118,8 +118,8 @@
                             <div class="bullet">
                                 {!! $mark($b, $n) !!}
                                 <div>
-                                    <div class="bullet-title">{{ $b['title'] }}</div>
-                                    <div class="bullet-text">{{ $b['text'] }}</div>
+                                    <div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
+                                    <div class="bullet-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
                                 </div>
                             </div>
                         @endforeach

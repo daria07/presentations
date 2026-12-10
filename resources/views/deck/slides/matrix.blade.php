@@ -2,9 +2,9 @@
 
 <div class="slide">
     <div class="head">
-        <h2>{{ $slide['heading'] }}</h2>
+        <h2{!! $edit('heading') !!}>{{ $slide['heading'] }}</h2>
         @if (filled($slide['subheading'] ?? null))
-            <p class="subheading">{{ $slide['subheading'] }}</p>
+            <p class="subheading"{!! $edit('subheading') !!}>{{ $slide['subheading'] }}</p>
         @endif
     </div>
     <div class="body body--center">
@@ -15,8 +15,8 @@
                         <div class="cell-icon">{!! Icons::svg($b['icon'], '6mm') !!}</div>
                     @endif
 
-                    <div class="cell-title">{{ $b['title'] }}</div>
-                    <div class="cell-text">{{ $b['text'] }}</div>
+                    <div class="cell-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
+                    <div class="cell-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
                 </div>
             @endforeach
         </div>

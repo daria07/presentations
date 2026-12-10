@@ -19,21 +19,21 @@
         @include('deck.partials.image', ['image' => $image])
     @endif
     <div class="head">
-        <h2>{{ $slide['heading'] }}</h2>
+        <h2{!! $edit('heading') !!}>{{ $slide['heading'] }}</h2>
     </div>
     <div class="body body--center">
         <div class="bignum">
-            <div @class(['bignum-value', "bignum-value--{$size}" => $size])>{{ $stat['value'] ?? '—' }}</div>
+            <div @class(['bignum-value', "bignum-value--{$size}" => $size]){!! $edit('stats.0.value') !!}>{{ $stat['value'] ?? '—' }}</div>
 
             @if (filled($stat['label'] ?? null))
-                <div class="bignum-label">{{ $stat['label'] }}</div>
+                <div class="bignum-label"{!! $edit('stats.0.label') !!}>{{ $stat['label'] }}</div>
             @endif
 
             {{-- Подзаголовок, повторяющий подпись к числу, не выводим:
                  у уже готовых презентаций модель иногда писала одно и то же --}}
             @if (filled($slide['subheading'] ?? null)
                 && mb_strtolower(trim($slide['subheading'], ' .')) !== mb_strtolower(trim((string) ($stat['label'] ?? ''), ' .')))
-                <div class="bignum-note">{{ $slide['subheading'] }}</div>
+                <div class="bignum-note"{!! $edit('subheading') !!}>{{ $slide['subheading'] }}</div>
             @endif
         </div>
     </div>

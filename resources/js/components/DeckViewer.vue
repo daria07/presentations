@@ -43,6 +43,8 @@ const props = withDefaults(
         locked?: boolean;
         /** Кнопка «На весь экран» рядом со стрелками */
         presentable?: boolean;
+        /** Редактор: тексты с data-edit правятся прямо на слайде */
+        editable?: boolean;
     }>(),
     {
         rail: true,
@@ -51,6 +53,7 @@ const props = withDefaults(
         feed: true,
         locked: false,
         presentable: false,
+        editable: false,
     },
 );
 
@@ -58,12 +61,19 @@ const emit = defineEmits<{
     'update:active': [number];
     /* Показ на весь экран начался — для цели Метрики */
     present: [];
+    /* Текст поправили прямо на слайде: номер слайда в структуре и путь поля */
+    edit: [{ slide: number; path: string; value: string }];
+    /* Миниатюру перетащили: номера в показанной ленте (без скрытых) */
+    reorder: [{ from: number; to: number }];
+    /* Нажали на график — данные правят в таблице */
+    chart: [number];
 }>();
 
 /* Выделение гасит CSS в самой вёрстке; здесь закрываем остальные
    пути: копирование, контекстное меню и перетаскивание картинок */
 function guard(event: Event): void {
-    if (props.locked) event.preventDefault();
+    // В редакторе текст правят на слайде — выделение там нужно
+    if (props.locked && !props.editable) event.preventDefault();
 }
 
 /*
@@ -259,6 +269,15 @@ async function load() {
         }
 
         markup = props.html;
+
+        // Человек печатает прямо на слайде: пересборка выбила бы курсор.
+        // Новую вёрстку покажем, когда он уйдёт из поля
+        if (typingOnSlide()) {
+            renderPending = true;
+            loading.value = false;
+
+            return;
+        }
     } else {
         try {
             const response = await fetch(props.src ?? '', {
@@ -330,6 +349,30 @@ function render() {
            Индиго — акцент интерфейса, тёплый серый — линейка. */
         .thumb[aria-current="true"] { border-color: #2B4ACB; box-shadow: 0 0 0 1px #2B4ACB; }
         .thumb .slide { display: flex; transform-origin: top left; pointer-events: none; }
+
+        /* Правка на слайде: тонкая рамка при наведении, плотнее — когда
+           печатают. Выделение текста здесь нужно даже в пробной версии */
+        [contenteditable] {
+            cursor: text; outline: none; border-radius: 2px;
+            -webkit-user-select: text !important; user-select: text !important;
+            transition: box-shadow .12s;
+        }
+        [contenteditable]:hover { box-shadow: 0 0 0 1px rgba(43, 74, 203, .45); }
+        [contenteditable]:focus { box-shadow: 0 0 0 2px #2B4ACB; }
+        [contenteditable]:empty::before { content: '…'; opacity: .45; }
+        [contenteditable][data-placeholder]:empty::before { content: attr(data-placeholder); }
+        /* Подсказки для пустых строк видны только в правке */
+        [data-placeholder]:empty:not([contenteditable]) { display: none; }
+
+        /* График правят таблицей: весь блок — одна кнопка */
+        .editable-chart { cursor: pointer; border-radius: 4px; transition: box-shadow .12s; }
+        .editable-chart:hover { box-shadow: 0 0 0 1px rgba(43, 74, 203, .45); }
+
+        /* Перетаскивание миниатюр: куда встанет слайд */
+        .thumb[draggable="true"] { cursor: grab; }
+        .thumb[data-dragging="true"] { opacity: .4; }
+        .thumb[data-drop="before"] { box-shadow: 0 -3px 0 #2B4ACB; }
+        .thumb[data-drop="after"] { box-shadow: 0 3px 0 #2B4ACB; }
     `;
 
     for (const root of [stageShadow, railShadow]) {
@@ -366,10 +409,151 @@ function render() {
         thumbs = [];
     }
 
+    if (props.editable) makeEditable(deck);
+
     show(Math.min(props.active ?? index.value, slides.length - 1));
     fit();
 
     loading.value = false;
+}
+
+/* ---------- Перетаскивание миниатюр ---------- */
+
+let dragFrom: number | null = null;
+
+function dragThumb(box: HTMLElement, i: number) {
+    box.draggable = true;
+
+    box.addEventListener('dragstart', (event) => {
+        dragFrom = i;
+        event.dataTransfer?.setData('text/plain', String(i));
+
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+
+        box.dataset.dragging = 'true';
+    });
+
+    box.addEventListener('dragover', (event) => {
+        if (dragFrom === null) return;
+
+        event.preventDefault();
+        thumbs.forEach((thumb) => delete thumb.dataset.drop);
+
+        if (dragFrom !== i)
+            box.dataset.drop = dragFrom < i ? 'after' : 'before';
+    });
+
+    box.addEventListener('drop', (event) => {
+        event.preventDefault();
+
+        const from = dragFrom;
+
+        dragFrom = null;
+        thumbs.forEach((thumb) => {
+            delete thumb.dataset.drop;
+            delete thumb.dataset.dragging;
+        });
+
+        if (from === null || from === i) return;
+
+        // Показываем перенесённый слайд, когда придёт новая вёрстка
+        index.value = i;
+        emit('reorder', { from, to: i });
+    });
+
+    box.addEventListener('dragend', () => {
+        dragFrom = null;
+        thumbs.forEach((thumb) => {
+            delete thumb.dataset.drop;
+            delete thumb.dataset.dragging;
+        });
+    });
+}
+
+/* ---------- Правка текста прямо на слайде ---------- */
+
+let renderPending = false;
+
+function typingOnSlide(): boolean {
+    const focused = stageShadow?.activeElement as HTMLElement | null;
+
+    return !!focused?.dataset?.edit;
+}
+
+/*
+   Тексты, помеченные сервером (data-edit="bullets.1.title"), становятся
+   редактируемыми. Каждая буква уходит в черновик редактора — поле формы
+   и список слайдов обновляются сразу, а вёрстка с сервера ждёт, пока
+   человек не уйдёт из текста.
+*/
+function setEditable(el: HTMLElement, on: boolean) {
+    el.querySelectorAll<HTMLElement>('[data-edit]').forEach((field) => {
+        if (on) {
+            field.setAttribute('contenteditable', 'plaintext-only');
+            field.setAttribute('spellcheck', 'true');
+        } else {
+            field.removeAttribute('contenteditable');
+        }
+    });
+}
+
+/* В показе на весь экран слайды только листают — править нечего */
+watch(presenting, (on) => {
+    if (props.editable && deck) setEditable(deck, !on);
+});
+
+function makeEditable(el: HTMLElement) {
+    setEditable(el, !presenting.value);
+
+    el.querySelectorAll<HTMLElement>('.chart-body').forEach((body) => {
+        body.classList.add('editable-chart');
+        body.title = 'Нажмите, чтобы поправить данные графика';
+    });
+
+    el.addEventListener('click', (event) => {
+        if (presenting.value) return;
+
+        const body = (event.target as HTMLElement).closest?.('.chart-body');
+        const slide = body?.closest<HTMLElement>('.slide')?.dataset.n;
+
+        if (body && slide !== undefined) emit('chart', Number(slide));
+    });
+
+    el.addEventListener('input', (event) => {
+        const field = event.target as HTMLElement;
+        const path = field.dataset?.edit;
+        const slide = field.closest<HTMLElement>('.slide')?.dataset.n;
+
+        if (!path || slide === undefined) return;
+
+        emit('edit', {
+            slide: Number(slide),
+            path,
+            value: (field.innerText ?? '').replace(/\s*\n\s*/g, ' '),
+        });
+    });
+
+    el.addEventListener('keydown', (event) => {
+        const field = event.target as HTMLElement;
+
+        if (!field.dataset?.edit) return;
+
+        // Перенос строки в тексте слайда не нужен: Enter и Esc — готово
+        if (event.key === 'Enter' || event.key === 'Escape') {
+            event.preventDefault();
+            field.blur();
+        }
+    });
+
+    el.addEventListener('focusout', () => {
+        // Фокус мог перейти в соседний текст того же слайда — тогда ждём дальше
+        window.setTimeout(() => {
+            if (renderPending && !typingOnSlide()) {
+                renderPending = false;
+                render();
+            }
+        }, 0);
+    });
 }
 
 function applyLook(el: HTMLElement) {
@@ -423,6 +607,8 @@ function buildThumbs() {
             show(i);
             sheet.value = false;
         });
+
+        if (props.editable) dragThumb(box, i);
         rail.appendChild(box);
         thumbs.push(box);
     });
@@ -471,7 +657,10 @@ function fit() {
 function keys(event: KeyboardEvent) {
     // В редакторе рядом живут поля ввода: стрелки там двигают курсор,
     // а не слайды
-    const target = event.target as HTMLElement | null;
+    // Из Shadow DOM событие приходит с узлом-хозяином в target:
+    // настоящий источник — первый в composedPath
+    const target = (event.composedPath()[0] ??
+        event.target) as HTMLElement | null;
 
     if (
         target?.isContentEditable ||

@@ -157,6 +157,26 @@ class Presentation extends Model
         return $this->hasMany(PresentationVersion::class);
     }
 
+    /**
+     * История для «Отменить» и списка версий: всё, кроме шагов «Вернуть».
+     *
+     * @return HasMany<PresentationVersion, $this>
+     */
+    public function history(): HasMany
+    {
+        return $this->versions()->where('reason', 'not like', 'redo%');
+    }
+
+    /**
+     * Отменённые шаги для «Вернуть»: последний отменённый — сверху.
+     *
+     * @return HasMany<PresentationVersion, $this>
+     */
+    public function redos(): HasMany
+    {
+        return $this->versions()->where('reason', 'like', 'redo%');
+    }
+
     /** @return HasMany<AiEdit, $this> */
     public function aiEdits(): HasMany
     {
@@ -166,8 +186,12 @@ class Presentation extends Model
     /**
      * Сохраняет текущую структуру в историю перед тем, как её поменять.
      * Хранится KEEP последних версий; старые уходят.
+     *
+     * Новая правка обнуляет «Вернуть», как в любом редакторе: отменённые
+     * шаги вели к другой версии, и вернуть их поверх новой уже нельзя.
+     * Сам «Вернуть» кладёт шаг в историю, не обнуляя остальные ($keepRedo).
      */
-    public function rememberVersion(string $reason): void
+    public function rememberVersion(string $reason, bool $keepRedo = false): void
     {
         if (blank($this->outline['slides'] ?? null)) {
             return;
@@ -180,7 +204,11 @@ class Presentation extends Model
             'reason' => $reason,
         ]);
 
-        $old = $this->versions()->orderByDesc('id')->skip(PresentationVersion::KEEP)->take(1000)->pluck('id');
+        if (! $keepRedo) {
+            $this->redos()->delete();
+        }
+
+        $old = $this->history()->orderByDesc('id')->skip(PresentationVersion::KEEP)->take(1000)->pluck('id');
 
         if ($old->isNotEmpty()) {
             PresentationVersion::query()->whereIn('id', $old)->delete();

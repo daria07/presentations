@@ -21,7 +21,7 @@ use App\Models\Presentation;
 class AiEditor
 {
     /** Поля слайда, которые переносим с исходного, если вёрстка та же */
-    private const CARRY = ['image', 'variant', 'marker'];
+    private const CARRY = ['image', 'variant', 'marker', 'author', 'eyebrow'];
 
     public function __construct(
         private readonly ClaudeClient $claude,
@@ -36,7 +36,7 @@ class AiEditor
     /**
      * @param  array{title?: mixed, subtitle?: mixed, slides: array<int, mixed>}  $draft  черновик из редактора
      * @param  int|null  $slide  номер слайда; null — вся презентация
-     * @return array{title: string, subtitle: string|null, slides: list<array<string, mixed>>}
+     * @return array{title: string, subtitle: string|null, slides: list<array<string, mixed>>, note: string|null}
      */
     public function edit(Presentation $presentation, array $draft, string $instruction, ?int $slide = null): array
     {
@@ -66,6 +66,16 @@ class AiEditor
             'cost' => $result->cost,
         ]);
 
+        // Просьба целиком не про текст («поменяй картинку») — правки нет,
+        // и в счёт она не идёт: задача помечает её неудачной
+        if (! empty($result->data['nothing_done'])) {
+            $note = trim((string) ($result->data['note'] ?? ''));
+
+            throw ClaudeException::content($note !== ''
+                ? mb_substr($note, 0, 300)
+                : 'По этой просьбе в тексте менять нечего. Попробуйте сформулировать иначе.');
+        }
+
         $edited = [];
 
         foreach (Json::toArray($result->data['slides'] ?? []) as $raw) {
@@ -93,11 +103,14 @@ class AiEditor
         }
 
         $title = trim((string) ($result->data['title'] ?? ''));
+        $note = trim((string) ($result->data['note'] ?? ''));
 
         return [
             'title' => mb_substr($slide === null && $title !== '' ? $title : (string) ($draft['title'] ?? ''), 0, 200),
             'subtitle' => isset($draft['subtitle']) && is_string($draft['subtitle']) ? $draft['subtitle'] : null,
             'slides' => array_slice($next, 0, 30),
+            // Что из просьбы сделать нельзя — скажем человеку
+            'note' => $note !== '' ? mb_substr($note, 0, 300) : null,
         ];
     }
 
@@ -132,6 +145,18 @@ class AiEditor
 
         if (is_array($before) && ! empty($before['hidden'])) {
             $slide['hidden'] = true;
+        }
+
+        // Авторство на обложке ИИ может вписать или поменять по просьбе
+        // («укажи автора: Анна Петрова»); пустая строка — убрать
+        if ($slide['layout'] === 'title' && is_string($raw['author'] ?? null)) {
+            $author = mb_substr(trim($raw['author']), 0, 120);
+
+            if ($author === '') {
+                unset($slide['author']);
+            } else {
+                $slide['author'] = $author;
+            }
         }
 
         return $slide;
@@ -175,8 +200,18 @@ class AiEditor
           презентации или в просьбе; ничего не достраивай;
         - quote — только подлинная цитата с настоящим автором;
         - первый слайд — title, последний — closing, если не просят иначе;
+        - просят указать автора, класс, должность или дату выступления —
+          пиши их в author у обложки, а не в заголовок или подзаголовок;
         - notes — что докладчик скажет вслух, два-четыре предложения;
           поменялся текст слайда — поправь и notes.
+
+        Ты меняешь только текст и структуру слайдов. Картинки, цвета,
+        шрифты, тему и оформление ты менять не можешь. Если просьба
+        целиком или частью про это — не трогай слайды ради неё и коротко
+        объясни в note, что это делается не так: картинку можно убрать в
+        редакторе, тему и цветовую гамму — выбрать справа от слайдов.
+        Если в тексте менять нечего совсем — nothing_done = true и
+        объяснение в note. Если всё сделано, note оставь пустым.
 
         Не выдумывай факты, цифры, даты и цитаты. Если просьба требует
         данных, которых нет, — сформулируй без конкретных чисел.
@@ -215,6 +250,7 @@ class AiEditor
                 'stats' => $s['stats'] ?? [],
                 'quote' => $s['quote'] ?? null,
                 'chart' => $s['chart'] ?? null,
+                'author' => $s['author'] ?? null,
                 'notes' => $s['notes'] ?? null,
             ], fn ($v) => $v !== null && $v !== []);
         }
@@ -250,6 +286,10 @@ class AiEditor
             ],
             ...$item['properties'],
         ];
+        $item['properties']['author'] = [
+            'type' => 'string',
+            'description' => 'Только у обложки (title): строка авторства под подзаголовком — имя, класс или должность, дата. Заполняй, только если человек просит указать автора; есть — возвращай как было; пустая строка — убрать.',
+        ];
         $item['required'] = ['source', 'layout', 'heading', 'notes'];
 
         return [
@@ -262,6 +302,14 @@ class AiEditor
                 'slides' => [
                     'type' => 'array',
                     'items' => $item,
+                ],
+                'nothing_done' => [
+                    'type' => 'boolean',
+                    'description' => 'true, если по просьбе в тексте и слайдах менять нечего (она про картинки, цвета или оформление). Тогда slides можно вернуть пустым.',
+                ],
+                'note' => [
+                    'type' => 'string',
+                    'description' => 'Пусто, если всё сделано. Иначе одно-два предложения человеку: чего сделать нельзя и как быть.',
                 ],
             ],
             'required' => ['slides'],

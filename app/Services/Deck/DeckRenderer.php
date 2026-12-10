@@ -24,6 +24,7 @@ class DeckRenderer
         bool $forScreen = false,
         ?string $palette = null,
         bool $drafting = false,
+        bool $editable = false,
     ): string {
         $outline = $presentation->outline ?? [];
 
@@ -37,11 +38,25 @@ class DeckRenderer
 
         return View::make('deck.deck', [
             'title' => $outline['title'] ?? $presentation->topic,
-            // Скрытые слайды (источники, убранные человеком) не рисуем
+            // Скрытые слайды (источники, убранные человеком) не рисуем.
+            // Номер в структуре помним: правка на слайде в редакторе
+            // должна попасть в свой слайд, даже если перед ним скрытый
             'slides' => $this->images($presentation, array_values(array_filter(
-                $outline['slides'],
+                array_map(
+                    fn ($slide, $n) => is_array($slide) ? [...$slide, '_n' => $n] : $slide,
+                    $outline['slides'],
+                    array_keys($outline['slides']),
+                ),
                 fn ($slide) => ! is_array($slide) || empty($slide['hidden']),
             )), $drafting),
+            // Правка текста прямо на слайде: тексты помечены, куда
+            // они относятся в структуре (data-edit). Только в редакторе
+            'editable' => $editable,
+            // Пометка для шаблонов слайдов: {!! $edit('bullets.1.title') !!}
+            // В показе и PDF — пустая строка
+            'edit' => $editable
+                ? fn (string $path): string => ' data-edit="'.e($path).'"'
+                : fn (string $path): string => '',
             'theme' => $theme,
             'themeKey' => $themeKey,
             'paletteKey' => $paletteKey,

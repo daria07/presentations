@@ -28,9 +28,17 @@
     @endif
     <div class="cover-text">
         <div class="rule-accent" style="margin-bottom: 12mm;"></div>
-        <h1>{{ $slide['heading'] }}</h1>
-        @if (filled($slide['subheading'] ?? null))
-            <p class="subheading" style="font-size: 15pt; margin-top: 7mm;">{{ $slide['subheading'] }}</p>
+        <h1{!! $edit('heading') !!}>{{ $slide['heading'] }}</h1>
+        {{-- В редакторе пустые строки тоже видны — подсказкой: иначе
+             их не добавить, нажав на слайд --}}
+        @if (filled($slide['subheading'] ?? null) || $editable)
+            <p class="subheading" style="font-size: 15pt; margin-top: 7mm;" data-placeholder="Подзаголовок"{!! $edit('subheading') !!}>{{ $slide['subheading'] ?? '' }}</p>
+        @endif
+        {{-- Авторство: кто выступает, класс или должность, дата. Только
+             если его указали (полем в редакторе или просьбой к ИИ) —
+             пустой подсказкой на обложке не маячит --}}
+        @if (filled($slide['author'] ?? null))
+            <p class="cover-author"{!! $edit('author') !!}>{{ $slide['author'] }}</p>
         @endif
     </div>
 </div>

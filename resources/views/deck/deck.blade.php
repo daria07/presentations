@@ -83,6 +83,21 @@
 
     .slide--cover .subheading { color: color-mix(in srgb, var(--cover-ink) 72%, var(--cover-bg)); }
 
+    /* Авторство на обложке: тише подзаголовка, с отступом */
+    .cover-author {
+        font-size: 11.5pt;
+        margin-top: 10mm;
+        letter-spacing: .02em;
+        line-height: 1.4;
+        color: color-mix(in srgb, var(--cover-ink) 62%, var(--cover-bg));
+    }
+    .slide--cover-photo .cover-author,
+    .slide--cover-bottom .cover-author,
+    .slide--cover-center-photo .cover-author {
+        color: rgba(255, 255, 255, .8);
+        text-shadow: 0 1px 10px rgba(0, 0, 0, .5);
+    }
+
     .head {
         border-bottom: 0.5mm solid var(--rule);
         padding-bottom: 6mm;
@@ -1116,8 +1131,11 @@
 @foreach ($slides as $i => $slide)
     @php($slideHtml = view()->first(
         ['deck.slides.'.$slide['layout'], 'deck.slides.bullets'],
-        ['slide' => $slide, 'index' => $i, 'total' => count($slides), 'deckTitle' => $title]
+        ['slide' => $slide, 'index' => $i, 'total' => count($slides), 'deckTitle' => $title, 'edit' => $edit, 'editable' => $editable]
     )->render())
+    @if ($editable)
+        @php($slideHtml = preg_replace('/<div class="slide\b/', '<div data-n="'.(int) ($slide['_n'] ?? $i).'" class="slide', $slideHtml, 1) ?? $slideHtml)
+    @endif
     @if ($noRule)
         @php($slideHtml = preg_replace('/class="slide\b/', 'class="slide slide--no-rule', $slideHtml, 1) ?? $slideHtml)
     @endif

@@ -2,9 +2,9 @@
 
 <div class="slide">
     <div class="head">
-        <h2>{{ $slide['heading'] }}</h2>
+        <h2{!! $edit('heading') !!}>{{ $slide['heading'] }}</h2>
         @if (filled($slide['subheading'] ?? null))
-            <p class="subheading">{{ $slide['subheading'] }}</p>
+            <p class="subheading"{!! $edit('subheading') !!}>{{ $slide['subheading'] }}</p>
         @endif
     </div>
     <div class="body body--center">
@@ -18,8 +18,8 @@
                     @endif
 
                     <div class="step-num">{{ str_pad((string) ($n + 1), 2, '0', STR_PAD_LEFT) }}</div>
-                    <div class="step-title">{{ $b['title'] }}</div>
-                    <div class="step-text">{{ $b['text'] }}</div>
+                    <div class="step-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
+                    <div class="step-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
                 </div>
             @endforeach
         </div>

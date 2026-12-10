@@ -1,8 +1,8 @@
 <div class="slide">
     <div class="head">
-        <h2>{{ $slide['heading'] }}</h2>
+        <h2{!! $edit('heading') !!}>{{ $slide['heading'] }}</h2>
         @if (filled($slide['subheading'] ?? null))
-            <p class="subheading">{{ $slide['subheading'] }}</p>
+            <p class="subheading"{!! $edit('subheading') !!}>{{ $slide['subheading'] }}</p>
         @endif
     </div>
     <div class="body body--center">
@@ -11,8 +11,8 @@
                 <div class="tl-item">
                     <div class="tl-dot"></div>
                     <div class="tl-stem"></div>
-                    <div class="tl-value">{{ $s['value'] }}</div>
-                    <div class="tl-label">{{ $s['label'] }}</div>
+                    <div class="tl-value"{!! $edit('stats.'.$loop->index.'.value') !!}>{{ $s['value'] }}</div>
+                    <div class="tl-label"{!! $edit('stats.'.$loop->index.'.label') !!}>{{ $s['label'] }}</div>
                 </div>
             @endforeach
         </div>

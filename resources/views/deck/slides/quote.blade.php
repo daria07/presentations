@@ -6,13 +6,13 @@
         @include('deck.partials.image', ['image' => $image])
     @endif
     <div class="head">
-        <h2>{{ $slide['heading'] }}</h2>
+        <h2{!! $edit('heading') !!}>{{ $slide['heading'] }}</h2>
     </div>
     <div class="body body--center">
         <div class="quote-mark">«</div>
-        <div class="quote-text">{{ $slide['quote']['text'] ?? '' }}</div>
+        <div class="quote-text"{!! $edit('quote.text') !!}>{{ $slide['quote']['text'] ?? '' }}</div>
         @if (filled($slide['quote']['author'] ?? null))
-            <div class="quote-author">— {{ $slide['quote']['author'] }}</div>
+            <div class="quote-author">— <span{!! $edit('quote.author') !!}>{{ $slide['quote']['author'] }}</span></div>
         @endif
     </div>
     <div class="pageno">{{ $index + 1 }} / {{ $total }}</div>

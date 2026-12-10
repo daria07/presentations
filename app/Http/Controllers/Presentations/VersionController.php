@@ -23,7 +23,7 @@ class VersionController extends Controller
     {
         $this->authorize('view', $presentation);
 
-        $versions = $presentation->versions()->orderByDesc('id')->get()
+        $versions = $presentation->history()->orderByDesc('id')->get()
             ->map(fn (PresentationVersion $v) => [
                 'id' => $v->id,
                 'label' => $v->reasonLabel(),
@@ -34,6 +34,94 @@ class VersionController extends Controller
             ->values();
 
         return response()->json(['versions' => $versions]);
+    }
+
+    /**
+     * «Отменить» на странице презентации: шаг назад по истории, как
+     * в любом редакторе. Последняя версия возвращается и уходит из
+     * истории, а то, что было на экране, — в «Вернуть».
+     *
+     * Оформление возвращаем, только если отменяют смену шаблона: тему
+     * и гамму человек выбирает отдельно, и откат текста не должен
+     * перекрашивать презентацию.
+     */
+    public function undo(Presentation $presentation): JsonResponse
+    {
+        $this->authorize('update', $presentation);
+
+        $version = $presentation->history()->orderByDesc('id')->first();
+
+        if ($version === null) {
+            return response()->json(['message' => 'Отменять больше нечего.'], 422);
+        }
+
+        $template = $version->reason === 'template';
+
+        // Текущее — в «Вернуть»; помечаем, если это шаг со сменой шаблона
+        $presentation->versions()->create([
+            'outline' => $presentation->outline,
+            'theme' => $presentation->theme,
+            'palette' => $presentation->palette,
+            'reason' => $template ? 'redo:template' : 'redo',
+        ]);
+
+        $this->apply($presentation, $version, $template);
+        $version->delete();
+
+        return $this->state($presentation);
+    }
+
+    /** «Вернуть»: шаг вперёд — обратно к отменённому */
+    public function redo(Presentation $presentation): JsonResponse
+    {
+        $this->authorize('update', $presentation);
+
+        $version = $presentation->redos()->orderByDesc('id')->first();
+
+        if ($version === null) {
+            return response()->json(['message' => 'Возвращать нечего.'], 422);
+        }
+
+        $template = $version->reason === 'redo:template';
+
+        // Текущее — снова в историю, «Вернуть» при этом не обнуляем
+        $presentation->rememberVersion($template ? 'template' : 'edit', keepRedo: true);
+
+        $this->apply($presentation, $version, $template);
+        $version->delete();
+
+        return $this->state($presentation);
+    }
+
+    private function apply(Presentation $presentation, PresentationVersion $version, bool $withLook): void
+    {
+        $presentation->update([
+            'outline' => $version->outline,
+            'title' => $version->outline['title'] ?? $presentation->title,
+            ...($withLook ? [
+                'theme' => $version->theme ?? $presentation->theme,
+                'palette' => $version->palette ?? $presentation->palette,
+                // Какой шаблон был, история не помнит
+                'template' => null,
+            ] : []),
+            'status' => PresentationStatus::Generating,
+        ]);
+
+        RenderPresentation::dispatch($presentation);
+    }
+
+    private function state(Presentation $presentation): JsonResponse
+    {
+        $presentation->pruneImages();
+
+        return response()->json([
+            'outline' => $presentation->outline,
+            'theme' => $presentation->theme,
+            'palette' => $presentation->palette,
+            'template' => $presentation->template,
+            'undoCount' => $presentation->history()->count(),
+            'redoCount' => $presentation->redos()->count(),
+        ]);
     }
 
     public function restore(Presentation $presentation, PresentationVersion $version): RedirectResponse

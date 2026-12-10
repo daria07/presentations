@@ -52,6 +52,10 @@ class UpdateOutlineRequest extends FormRequest
             'slides.*.heading' => [...$required, 'string', 'max:120'],
             'slides.*.subheading' => ['nullable', 'string', 'max:300'],
             'slides.*.notes' => ['nullable', 'string', 'max:1500'],
+            // Строка авторства на обложке: «Анна Петрова, 10 класс»
+            'slides.*.author' => ['nullable', 'string', 'max:120'],
+            // Надпись над выводом на итоговом слайде; null — «Итог», '' — без неё
+            'slides.*.eyebrow' => ['nullable', 'string', 'max:40'],
             // Слайд скрыт со страницы презентации (сейчас — источники)
             'slides.*.hidden' => ['nullable', 'boolean'],
             // Раскладка внутри вёрстки (LayoutVariants)

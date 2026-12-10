@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ChartEditor from '@/components/ChartEditor.vue';
+import type { ChartData } from '@/components/ChartEditor.vue';
 import DeckViewer from '@/components/DeckViewer.vue';
 import Field from '@/components/Field.vue';
 import { Head, router } from '@inertiajs/vue3';
@@ -44,18 +46,6 @@ type SlideImage = {
     failed?: boolean;
 };
 
-/* График (Chart на сервере). Значения из полей ввода — строки,
-   сервер сам разберёт «12,5» и «1 200» */
-type ChartSeries = { name: string; values: (number | string | null)[] };
-
-type ChartData = {
-    type: string;
-    unit: string;
-    labels: string[];
-    series: ChartSeries[];
-    source: string;
-};
-
 type Slide = {
     layout: string;
     heading: string;
@@ -73,6 +63,10 @@ type Slide = {
     /** Маркеры пунктов без значков: номера или точки */
     marker?: string | null;
     chart?: ChartData | null;
+    /** Строка авторства на обложке */
+    author?: string | null;
+    /** Надпись над выводом на итоговом слайде: null — «Итог», '' — без неё */
+    eyebrow?: string | null;
 };
 
 const props = defineProps<{
@@ -365,6 +359,102 @@ function move(index: number, delta: number) {
     active.value = target;
 }
 
+/*
+   Скрытые слайды в превью не рисуются, поэтому номера там свои:
+   переводим туда и обратно. Выбран скрытый — показываем ближайший
+   видимый перед ним.
+*/
+const visible = computed(() =>
+    slides.value.flatMap((slide, i) => (slide.hidden ? [] : [i])),
+);
+
+const previewIndex = computed(() => {
+    const before = visible.value.filter((i) => i <= active.value).length;
+
+    return Math.max(0, before - 1);
+});
+
+function fromPreview(index: number) {
+    const full = visible.value[index];
+
+    if (full !== undefined && previewIndex.value !== index) active.value = full;
+}
+
+/*
+   Правка прямо на слайде превью. Путь — как в структуре:
+   heading, subheading, bullets.1.title, stats.0.value, quote.author.
+   Номер слайда — в полной структуре, со скрытыми.
+*/
+function editOnSlide(change: { slide: number; path: string; value: string }) {
+    const slide = slides.value[change.slide];
+
+    if (!slide) return;
+
+    active.value = change.slide;
+
+    const [field, n, key] = change.path.split('.');
+
+    if (field === 'heading') slide.heading = change.value;
+    else if (field === 'subheading') slide.subheading = change.value || null;
+    else if (field === 'author') slide.author = change.value || null;
+    else if (field === 'eyebrow') slide.eyebrow = change.value;
+    else if (field === 'bullets' && (key === 'title' || key === 'text')) {
+        const bullet = slide.bullets[Number(n)];
+
+        if (bullet) bullet[key] = change.value;
+    } else if (field === 'stats' && (key === 'value' || key === 'label')) {
+        const stat = slide.stats[Number(n)];
+
+        if (stat) stat[key] = change.value;
+    } else if (field === 'quote' && (n === 'text' || n === 'author')) {
+        slide.quote = {
+            text: slide.quote?.text ?? '',
+            author: slide.quote?.author ?? '',
+            [n]: change.value,
+        };
+    }
+}
+
+/*
+   Перетаскивание слайдов в списке слева. Отпускают на слайд — тот,
+   что тащили, встаёт на его место, остальные сдвигаются.
+*/
+const dragFrom = ref<number | null>(null);
+const dragOver = ref<number | null>(null);
+
+function dragStart(event: DragEvent, index: number) {
+    dragFrom.value = index;
+    event.dataTransfer?.setData('text/plain', String(index));
+
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+}
+
+function dragEnd() {
+    dragFrom.value = null;
+    dragOver.value = null;
+}
+
+function drop(index: number) {
+    const from = dragFrom.value;
+
+    dragEnd();
+
+    if (from === null || from === index) return;
+
+    const [slide] = slides.value.splice(from, 1);
+    slides.value.splice(index, 0, slide);
+    active.value = index;
+}
+
+function moveBullet(slide: Slide, index: number, delta: number) {
+    const target = index + delta;
+
+    if (target < 0 || target >= slide.bullets.length) return;
+
+    const [bullet] = slide.bullets.splice(index, 1);
+    slide.bullets.splice(target, 0, bullet);
+}
+
 function addBullet(slide: Slide) {
     if (slide.bullets.length >= 6) return;
     slide.bullets.push({ title: '', text: '' });
@@ -382,16 +472,6 @@ function addStat(slide: Slide) {
 }
 
 /* ---------- График ---------- */
-
-const CHART_TYPES = [
-    { key: 'column', name: 'Столбцы' },
-    { key: 'bar', name: 'Горизонтальные полосы' },
-    { key: 'line', name: 'Линия' },
-    { key: 'donut', name: 'Кольцо (доли целого)' },
-];
-
-const CHART_MAX_LABELS = 8;
-const CHART_MAX_SERIES = 3;
 
 const usesChart = (layout: string) => layout === 'chart';
 
@@ -420,25 +500,6 @@ function ensureChart(slide: Slide) {
                   series: [{ name: '', values: [null, null, null] }],
                   source: '',
               };
-}
-
-function addChartRow(chart: ChartData) {
-    if (chart.labels.length >= CHART_MAX_LABELS) return;
-    chart.labels.push('');
-    chart.series.forEach((s) => s.values.push(null));
-}
-
-function removeChartRow(chart: ChartData, row: number) {
-    chart.labels.splice(row, 1);
-    chart.series.forEach((s) => s.values.splice(row, 1));
-}
-
-function addChartSeries(chart: ChartData) {
-    if (chart.series.length >= CHART_MAX_SERIES || chart.type === 'donut') {
-        return;
-    }
-
-    chart.series.push({ name: '', values: chart.labels.map(() => null) });
 }
 
 watch(
@@ -494,6 +555,8 @@ const aiPending = ref(false);
 const aiError = ref<string | null>(null);
 const aiLeft = ref(Math.max(0, props.aiEdits.limit - props.aiEdits.used));
 const aiBackup = ref<string | null>(null);
+/* Что из просьбы ИИ сделать не смог */
+const aiNote = ref<string | null>(null);
 let aiTimer: number | undefined;
 
 const AI_POLL_MS = 2500;
@@ -531,8 +594,12 @@ async function askAi() {
         const body = await response.json().catch(() => null);
 
         if (!response.ok) {
+            // Ограничение частоты отвечает по-английски — переводим
             aiError.value =
-                body?.message ?? 'Не получилось отправить. Попробуйте ещё раз.';
+                body?.message === 'Too Many Attempts.'
+                    ? 'Слишком много запросов подряд — подождите минуту.'
+                    : (body?.message ??
+                      'Не получилось отправить. Попробуйте ещё раз.');
             aiPending.value = false;
 
             return;
@@ -587,7 +654,10 @@ function applyAi(result: {
     title: string;
     subtitle: string | null;
     slides: Slide[];
+    note?: string | null;
 }) {
+    aiNote.value = result.note ?? null;
+
     // Отменить можно до самого первого предложения ИИ, а не до последнего
     aiBackup.value ??= currentState();
 
@@ -836,6 +906,9 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                 <span class="min-w-0 flex-1">
                     ИИ поправил презентацию — посмотрите результат в превью.
                     Пока не сохраните, правку можно отменить.
+                    <span v-if="aiNote" class="text-muted-foreground">
+                        {{ aiNote }}
+                    </span>
                 </span>
                 <Button size="sm" :disabled="saving" @click="save()">
                     Сохранить
@@ -901,15 +974,30 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
             <aside
                 class="border-rule hidden w-56 flex-none overflow-y-auto p-2 lg:block lg:border-r"
             >
+                <p class="text-muted-foreground px-3 pb-2 text-xs">
+                    Перетащите слайд, чтобы поменять порядок
+                </p>
                 <button
                     v-for="(slide, i) in slides"
                     :key="i"
                     type="button"
-                    class="mb-1 w-full cursor-pointer rounded-lg px-3 py-2.5 text-left transition-colors"
-                    :class="
-                        active === i ? 'bg-secondary' : 'hover:bg-secondary/60'
-                    "
+                    draggable="true"
+                    class="mb-1 w-full cursor-grab rounded-lg px-3 py-2.5 text-left transition-colors active:cursor-grabbing"
+                    :class="[
+                        active === i ? 'bg-secondary' : 'hover:bg-secondary/60',
+                        dragFrom === i && 'opacity-40',
+                        dragOver === i &&
+                            dragFrom !== i &&
+                            (dragFrom !== null && dragFrom < i
+                                ? 'shadow-[inset_0_-2px_0_var(--color-action)]'
+                                : 'shadow-[inset_0_2px_0_var(--color-action)]'),
+                    ]"
                     @click="active = i"
+                    @dragstart="dragStart($event, i)"
+                    @dragover.prevent="dragOver = i"
+                    @dragleave="dragOver === i && (dragOver = null)"
+                    @drop.prevent="drop(i)"
+                    @dragend="dragEnd"
                 >
                     <p class="truncate text-sm font-medium">
                         {{ slide.heading || 'Без заголовка' }}
@@ -1064,6 +1152,34 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                         />
                     </Field>
 
+                    <Field
+                        v-if="slides[active].layout === 'title'"
+                        label="Авторство"
+                    >
+                        <Input
+                            :model-value="slides[active].author ?? ''"
+                            placeholder="Анна Петрова, 10 «Б» · 12 декабря"
+                            maxlength="120"
+                            @update:model-value="
+                                slides[active].author = String($event) || null
+                            "
+                        />
+                    </Field>
+
+                    <Field
+                        v-if="slides[active].layout === 'closing'"
+                        label="Надпись над выводом"
+                    >
+                        <Input
+                            :model-value="slides[active].eyebrow ?? 'Итог'"
+                            placeholder="Пусто — без надписи"
+                            maxlength="40"
+                            @update:model-value="
+                                slides[active].eyebrow = String($event)
+                            "
+                        />
+                    </Field>
+
                     <!-- Иллюстрация. Убрать можно, нарисовать новую — нет:
                          это делается только при генерации -->
                     <div
@@ -1132,6 +1248,26 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                                     placeholder="Коротко"
                                     class="h-10 flex-1 font-medium"
                                 />
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label="Пункт выше"
+                                    :disabled="bi === 0"
+                                    @click="moveBullet(slides[active], bi, -1)"
+                                >
+                                    <ArrowUp class="size-3.5" />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label="Пункт ниже"
+                                    :disabled="
+                                        bi === slides[active].bullets.length - 1
+                                    "
+                                    @click="moveBullet(slides[active], bi, 1)"
+                                >
+                                    <ArrowDown class="size-3.5" />
+                                </Button>
                                 <Button
                                     variant="ghost"
                                     size="icon-sm"
@@ -1213,160 +1349,7 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                         "
                         class="space-y-4"
                     >
-                        <div class="flex gap-2">
-                            <Field label="Вид графика" class="flex-1">
-                                <SelectNative
-                                    v-model="slides[active].chart!.type"
-                                >
-                                    <option
-                                        v-for="t in CHART_TYPES"
-                                        :key="t.key"
-                                        :value="t.key"
-                                    >
-                                        {{ t.name }}
-                                    </option>
-                                </SelectNative>
-                            </Field>
-                            <Field label="Единица" class="w-32">
-                                <Input
-                                    v-model="slides[active].chart!.unit"
-                                    placeholder="%, млн ₽"
-                                />
-                            </Field>
-                        </div>
-
-                        <div class="space-y-2">
-                            <Label>Данные</Label>
-                            <p
-                                v-if="slides[active].chart!.type === 'donut'"
-                                class="text-muted-foreground text-xs"
-                            >
-                                Кольцо показывает доли одного целого: один ряд,
-                                до шести частей.
-                            </p>
-
-                            <!-- Заголовки рядов -->
-                            <div
-                                v-if="slides[active].chart!.type !== 'donut'"
-                                class="flex gap-2"
-                            >
-                                <div class="w-32 flex-none" />
-                                <div
-                                    v-for="(series, ci) in slides[active].chart!
-                                        .series"
-                                    :key="ci"
-                                    class="flex min-w-0 flex-1 items-center gap-1"
-                                >
-                                    <Input
-                                        v-model="series.name"
-                                        :placeholder="`Ряд ${ci + 1}`"
-                                        class="h-9 text-xs"
-                                    />
-                                    <Button
-                                        v-if="
-                                            slides[active].chart!.series
-                                                .length > 1
-                                        "
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label="Убрать ряд"
-                                        @click="
-                                            slides[active].chart!.series.splice(
-                                                ci,
-                                                1,
-                                            )
-                                        "
-                                    >
-                                        <Trash2 class="size-3.5" />
-                                    </Button>
-                                </div>
-                                <div class="w-8 flex-none" />
-                            </div>
-
-                            <!-- Строки: подпись и значения рядов -->
-                            <div
-                                v-for="(label, ri) in slides[active].chart!
-                                    .labels"
-                                :key="ri"
-                                class="flex gap-2"
-                            >
-                                <Input
-                                    v-model="slides[active].chart!.labels[ri]"
-                                    placeholder="Подпись"
-                                    class="h-9 w-32 flex-none"
-                                />
-                                <Input
-                                    v-for="(series, ci) in slides[
-                                        active
-                                    ].chart!.series.slice(
-                                        0,
-                                        slides[active].chart!.type === 'donut'
-                                            ? 1
-                                            : undefined,
-                                    )"
-                                    :key="ci"
-                                    v-model="series.values[ri]"
-                                    inputmode="decimal"
-                                    placeholder="0"
-                                    class="h-9 min-w-0 flex-1 tabular-nums"
-                                />
-                                <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    aria-label="Убрать строку"
-                                    :disabled="
-                                        slides[active].chart!.labels.length <= 2
-                                    "
-                                    @click="
-                                        removeChartRow(
-                                            slides[active].chart!,
-                                            ri,
-                                        )
-                                    "
-                                >
-                                    <Trash2 class="size-3.5" />
-                                </Button>
-                            </div>
-
-                            <div class="flex gap-2">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    :disabled="
-                                        slides[active].chart!.labels.length >=
-                                        CHART_MAX_LABELS
-                                    "
-                                    @click="addChartRow(slides[active].chart!)"
-                                >
-                                    <Plus class="size-4" />
-                                    Строка
-                                </Button>
-                                <Button
-                                    v-if="
-                                        slides[active].chart!.type !== 'donut'
-                                    "
-                                    variant="outline"
-                                    size="sm"
-                                    :disabled="
-                                        slides[active].chart!.series.length >=
-                                        CHART_MAX_SERIES
-                                    "
-                                    @click="
-                                        addChartSeries(slides[active].chart!)
-                                    "
-                                >
-                                    <Plus class="size-4" />
-                                    Ряд для сравнения
-                                </Button>
-                            </div>
-                        </div>
-
-                        <Field label="Источник данных">
-                            <Input
-                                v-model="slides[active].chart!.source"
-                                placeholder="Росстат, отчёт компании за 2024 год"
-                            />
-                        </Field>
+                        <ChartEditor v-model="slides[active].chart!" />
                     </div>
 
                     <!-- Цитата -->
@@ -1485,7 +1468,9 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                         {{ previewError }}
                     </span>
                     <span v-else>{{
-                        refreshing ? 'Обновляем…' : 'Превью'
+                        refreshing
+                            ? 'Обновляем…'
+                            : 'Превью · нажмите на текст, чтобы поправить'
                     }}</span>
                     <Button
                         variant="ghost"
@@ -1508,12 +1493,15 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                      открывает её поверх просмотра. На широком список
                      стоит отдельной колонкой слева -->
                 <DeckViewer
-                    v-model:active="active"
+                    :active="previewIndex"
+                    @update:active="fromPreview"
                     :html="previewHtml"
                     :rail="narrow"
                     :framed="false"
                     :locked="presentation.locked"
+                    editable
                     class="min-h-0 w-full flex-1"
+                    @edit="editOnSlide"
                 />
             </aside>
         </div>

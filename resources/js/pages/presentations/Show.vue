@@ -2,6 +2,8 @@
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import DeckViewer from '@/components/DeckViewer.vue';
 import PresentationReview from '@/components/PresentationReview.vue';
+import ChartEditor from '@/components/ChartEditor.vue';
+import type { ChartData } from '@/components/ChartEditor.vue';
 import TemplateCover from '@/components/TemplateCover.vue';
 import type { TemplateCard } from '@/components/TemplateCover.vue';
 import {
@@ -16,7 +18,10 @@ import {
     Mic,
     Pencil,
     RotateCcw,
+    Sparkles,
     Trash2,
+    Redo2,
+    Undo2,
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { goal } from '@/lib/metrika';
@@ -38,6 +43,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { SelectNative } from '@/components/ui/select-native';
 import { Spinner } from '@/components/ui/spinner';
 import {
     Tooltip,
@@ -69,6 +76,27 @@ type Palette = {
     accent: string;
     cover: string;
     paper: string;
+};
+
+/* Слайд структуры — ровно настолько, насколько его правят на странице */
+type OutlineSlide = {
+    layout: string;
+    heading: string;
+    subheading?: string | null;
+    bullets?: { title: string; text: string; icon?: string | null }[];
+    stats?: { value: string; label: string }[];
+    quote?: { text: string; author: string } | null;
+    chart?: ChartData | null;
+    author?: string | null;
+    eyebrow?: string | null;
+    hidden?: boolean;
+    [key: string]: unknown;
+};
+
+type Outline = {
+    title?: string;
+    subtitle?: string | null;
+    slides?: OutlineSlide[];
 };
 
 /* Шаг генерации на экране ожидания — его считает сервер */
@@ -104,6 +132,11 @@ type Presentation = {
     template: string | null;
     /** Пробная версия: водяной знак, действия закрыты до оплаты */
     locked: boolean;
+    outline: Outline | null;
+    /** Сколько шагов можно отменить — по истории версий */
+    undoCount: number;
+    /** Сколько отменённых шагов можно вернуть */
+    redoCount: number;
 };
 
 const props = defineProps<{
@@ -111,6 +144,8 @@ const props = defineProps<{
     themes: Theme[];
     palettes: Palette[];
     templates: TemplateCard[];
+    /* Правки через ИИ на эту презентацию: лимит по тарифу и сколько было */
+    aiEdits: { limit: number; used: number };
     /* Цена самой дешёвой покупки с учётом скидки, без «₽» */
     entryPrice: string;
 }>();
@@ -352,6 +387,9 @@ async function waitForFile() {
                     theme: current.value.theme,
                     palette: current.value.palette,
                 };
+                // Шаблон и источники меняют структуру на сервере —
+                // подтягиваем её в правку на странице
+                syncDraft(fresh.outline);
                 break;
             }
         } catch {
@@ -546,6 +584,492 @@ const hasCredits = computed(() => Number(page.props.auth?.credits ?? 0) > 0);
 /* Пробует без регистрации: закрытые действия ведут на регистрацию
    (сервер отправит туда и с /billing, и с /edit), а потом — обратно */
 const isGuest = computed(() => Boolean(page.props.auth?.isGuest));
+
+/* ---------- Правка прямо на странице ---------- */
+
+/*
+   Большинство не замечает кнопку «Редактировать», поэтому править
+   можно и здесь: текст — прямо на слайде, порядок — перетаскиванием
+   миниатюр, остальное — просьбой к ИИ над слайдами.
+
+   Сохраняется само, через пару секунд тишины: файл после каждого
+   сохранения перепечатывается, и печатать его на каждую букву нельзя.
+   «Отменить» — шаг назад: сначала несохранённое, потом по истории
+   версий на сервере, раз за разом.
+*/
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+const canEdit = computed(
+    () =>
+        current.value.isReady &&
+        !isGuest.value &&
+        !!current.value.editUrl &&
+        !!current.value.outline?.slides?.length,
+);
+
+const draft = ref<Outline | null>(null);
+const previewHtml = ref('');
+const dirty = ref(false);
+const saveState = ref<'idle' | 'saving' | 'saved' | 'error'>('idle');
+const saveError = ref<string | null>(null);
+const undoCount = ref(props.presentation.undoCount ?? 0);
+const redoCount = ref(props.presentation.redoCount ?? 0);
+const undoing = ref(false);
+
+/* Сохранённое состояние: к нему откатывает первое «Отменить» */
+let saved = '';
+/* Номер правки: ответ на устаревшее сохранение не сбрасывает новые */
+let revision = 0;
+let previewTimer: number | undefined;
+let saveTimer: number | undefined;
+
+const SAVE_DELAY = 2000;
+
+function xsrf(): string {
+    return decodeURIComponent(
+        document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '',
+    );
+}
+
+function syncDraft(outline: Outline | null) {
+    if (!outline?.slides || dirty.value) return;
+
+    const next = JSON.stringify(outline);
+
+    if (draft.value && next === JSON.stringify(draft.value)) return;
+
+    draft.value = clone(outline);
+    saved = next;
+    void refreshPreview();
+}
+
+async function refreshPreview() {
+    if (!draft.value || !current.value.previewUrl) return;
+
+    try {
+        const response = await fetch(current.value.previewUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-XSRF-TOKEN': xsrf(),
+            },
+            body: JSON.stringify({
+                title: draft.value.title ?? current.value.title,
+                subtitle: draft.value.subtitle ?? null,
+                slides: draft.value.slides,
+            }),
+        });
+
+        if (response.ok) previewHtml.value = await response.text();
+    } catch {
+        // Превью не обновилось — на экране остаётся прежнее
+    }
+}
+
+function changed(now = false) {
+    dirty.value = true;
+    revision++;
+    saveState.value = 'idle';
+
+    window.clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(refreshPreview, now ? 0 : 500);
+
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => save(), SAVE_DELAY);
+}
+
+async function save(fromAi = false, keepalive = false) {
+    if (!draft.value) return;
+
+    window.clearTimeout(saveTimer);
+
+    const sentRevision = revision;
+    const sent = JSON.stringify(draft.value);
+    const body = {
+        title: draft.value.title ?? current.value.title,
+        subtitle: draft.value.subtitle ?? null,
+        slides: draft.value.slides,
+        fromAi,
+    };
+
+    saveState.value = 'saving';
+    saveError.value = null;
+
+    try {
+        const response = await fetch(
+            `/presentations/${current.value.id}/outline`,
+            {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': xsrf(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify(body),
+                // Вкладку закрывают — запрос должен пережить страницу
+                keepalive,
+            },
+        );
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            saveState.value = 'error';
+            saveError.value =
+                result?.message ?? 'Не получилось сохранить правку.';
+
+            return;
+        }
+
+        undoCount.value = result?.undoCount ?? undoCount.value + 1;
+        // Новая правка обнуляет «Вернуть» — сервер сделал то же
+        redoCount.value = 0;
+        saved = sent;
+
+        // Пока шло сохранение, могли поправить ещё — те ждут своей очереди
+        if (sentRevision === revision) dirty.value = false;
+
+        saveState.value = 'saved';
+        void waitForFile();
+    } catch {
+        saveState.value = 'error';
+        saveError.value = 'Нет связи — правка пока не сохранена.';
+    }
+}
+
+/* Текст поправили прямо на слайде. Путь — как в структуре */
+function editOnSlide(change: { slide: number; path: string; value: string }) {
+    const slide = draft.value?.slides?.[change.slide];
+
+    if (!slide) return;
+
+    const [field, n, key] = change.path.split('.');
+
+    if (field === 'heading') slide.heading = change.value;
+    else if (field === 'subheading') slide.subheading = change.value || null;
+    else if (field === 'author') slide.author = change.value || null;
+    else if (field === 'eyebrow') slide.eyebrow = change.value;
+    else if (field === 'bullets' && (key === 'title' || key === 'text')) {
+        const bullet = slide.bullets?.[Number(n)];
+
+        if (bullet) bullet[key] = change.value;
+    } else if (field === 'stats' && (key === 'value' || key === 'label')) {
+        const stat = slide.stats?.[Number(n)];
+
+        if (stat) stat[key] = change.value;
+    } else if (field === 'quote' && (n === 'text' || n === 'author')) {
+        slide.quote = {
+            text: slide.quote?.text ?? '',
+            author: slide.quote?.author ?? '',
+            [n]: change.value,
+        };
+    } else {
+        return;
+    }
+
+    // Обложка — это и название презентации
+    if (change.slide === 0 && field === 'heading' && draft.value) {
+        draft.value.title = change.value;
+    }
+
+    changed();
+}
+
+/* Номера в просмотре — без скрытых слайдов; в структуре — со скрытыми */
+const visible = computed(() =>
+    (draft.value?.slides ?? []).flatMap((slide, i) =>
+        slide.hidden ? [] : [i],
+    ),
+);
+
+const viewIndex = ref(0);
+
+function reorder({ from, to }: { from: number; to: number }) {
+    const list = draft.value?.slides;
+    const a = visible.value[from];
+    const b = visible.value[to];
+
+    if (!list || a === undefined || b === undefined) return;
+
+    const [slide] = list.splice(a, 1);
+    list.splice(b, 0, slide);
+    viewIndex.value = to;
+
+    changed(true);
+}
+
+async function undo() {
+    if (undoing.value || !draft.value) return;
+
+    // Сначала — то, что ещё не успело сохраниться
+    if (dirty.value && saved) {
+        window.clearTimeout(saveTimer);
+        draft.value = JSON.parse(saved) as Outline;
+        dirty.value = false;
+        saveState.value = 'idle';
+        void refreshPreview();
+
+        return;
+    }
+
+    if (undoCount.value > 0) await step('undo');
+}
+
+async function redo() {
+    // Пока есть несохранённое, возвращать нечего: правка обнулит шаги
+    if (undoing.value || dirty.value || redoCount.value < 1) return;
+
+    await step('redo');
+}
+
+/* Шаг по истории на сервере: назад или вперёд */
+async function step(direction: 'undo' | 'redo') {
+    undoing.value = true;
+
+    try {
+        const response = await fetch(
+            `/presentations/${current.value.id}/${direction}`,
+            {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': xsrf(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            },
+        );
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            if (direction === 'undo') undoCount.value = 0;
+            else redoCount.value = 0;
+
+            return;
+        }
+
+        undoCount.value = result.undoCount;
+        redoCount.value = result.redoCount;
+        draft.value = clone(result.outline as Outline);
+        saved = JSON.stringify(draft.value);
+        current.value = {
+            ...current.value,
+            theme: result.theme ?? current.value.theme,
+            palette: result.palette ?? current.value.palette,
+            template: result.template,
+        };
+        saveState.value = 'idle';
+
+        await refreshPreview();
+        void waitForFile();
+    } finally {
+        undoing.value = false;
+    }
+}
+
+/* ---------- Данные графика: таблица в окне ---------- */
+
+const chartSlide = ref<number | null>(null);
+const chartDraft = ref<ChartData | null>(null);
+
+function openChart(slide: number) {
+    const chart = draft.value?.slides?.[slide]?.chart;
+
+    if (!chart) return;
+
+    chartDraft.value = clone(chart);
+    chartSlide.value = slide;
+}
+
+function applyChart() {
+    const slide =
+        chartSlide.value === null
+            ? null
+            : draft.value?.slides?.[chartSlide.value];
+
+    if (slide && chartDraft.value) {
+        slide.chart = clone(chartDraft.value);
+        changed(true);
+    }
+
+    chartSlide.value = null;
+}
+
+const canUndo = computed(() => dirty.value || undoCount.value > 0);
+const canRedo = computed(() => !dirty.value && redoCount.value > 0);
+
+/* ⌘Z — отменить, ⇧⌘Z или Ctrl+Y — вернуть, как везде.
+   В полях ввода у них своя отмена — туда не лезем */
+function undoKey(event: KeyboardEvent) {
+    if (!canEdit.value || !(event.metaKey || event.ctrlKey)) return;
+
+    const key = event.key.toLowerCase();
+    const isRedo = (key === 'z' && event.shiftKey) || key === 'y';
+
+    if (key !== 'z' && key !== 'y') return;
+
+    const target = (event.composedPath()[0] ?? event.target) as HTMLElement;
+
+    if (
+        target?.isContentEditable ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName ?? '')
+    ) {
+        return;
+    }
+
+    event.preventDefault();
+    void (isRedo ? redo() : undo());
+}
+
+/* Уходят со страницы с несохранённым — сохраняем сразу */
+function flush(event?: Event) {
+    if (dirty.value) void save(false, event?.type === 'pagehide');
+}
+
+onMounted(() => {
+    if (canEdit.value) syncDraft(current.value.outline);
+
+    document.addEventListener('keydown', undoKey);
+    window.addEventListener('pagehide', flush);
+});
+
+onBeforeUnmount(() => {
+    flush();
+    window.clearTimeout(previewTimer);
+    window.clearTimeout(saveTimer);
+    document.removeEventListener('keydown', undoKey);
+    window.removeEventListener('pagehide', flush);
+});
+
+/* Страница перечиталась (готова после генерации) — берём свежую структуру */
+watch(canEdit, (can) => {
+    if (can) syncDraft(current.value.outline);
+});
+
+/* ---------- Просьба к ИИ над слайдами ---------- */
+
+const aiInstruction = ref('');
+const aiScope = ref<'deck' | 'slide'>('deck');
+const aiPending = ref(false);
+const aiError = ref<string | null>(null);
+const aiDone = ref(false);
+/* Что из просьбы ИИ сделать не смог: «картинки он не меняет» */
+const aiNote = ref<string | null>(null);
+const aiLeft = ref(
+    Math.max(0, (props.aiEdits?.limit ?? 0) - (props.aiEdits?.used ?? 0)),
+);
+const aiLimit = computed(() => props.aiEdits?.limit ?? 0);
+let aiTimer: number | undefined;
+
+const AI_POLL_MS = 2500;
+const AI_POLL_LIMIT_MS = 4 * 60 * 1000;
+
+onBeforeUnmount(() => window.clearTimeout(aiTimer));
+
+async function askAi() {
+    const instruction = aiInstruction.value.trim();
+
+    if (!draft.value || !instruction || aiPending.value || aiLeft.value < 1) {
+        return;
+    }
+
+    aiPending.value = true;
+    aiError.value = null;
+    aiDone.value = false;
+    aiNote.value = null;
+
+    try {
+        const response = await fetch(
+            `/presentations/${current.value.id}/ai-edits`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': xsrf(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    instruction,
+                    slide:
+                        aiScope.value === 'slide'
+                            ? (visible.value[viewIndex.value] ?? 0)
+                            : null,
+                    title: draft.value.title ?? current.value.title,
+                    subtitle: draft.value.subtitle ?? null,
+                    slides: draft.value.slides,
+                }),
+            },
+        );
+        const body = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            // Ограничение частоты отвечает по-английски — переводим
+            aiError.value =
+                body?.message === 'Too Many Attempts.'
+                    ? 'Слишком много запросов подряд — подождите минуту.'
+                    : (body?.message ??
+                      'Не получилось отправить. Попробуйте ещё раз.');
+            aiPending.value = false;
+
+            return;
+        }
+
+        aiLeft.value = body.left;
+        pollAi(body.id, Date.now());
+    } catch {
+        aiError.value = 'Нет связи. Попробуйте ещё раз.';
+        aiPending.value = false;
+    }
+}
+
+function pollAi(id: number, startedAt: number) {
+    aiTimer = window.setTimeout(async () => {
+        try {
+            const response = await fetch(
+                `/presentations/${current.value.id}/ai-edits/${id}`,
+                { headers: { Accept: 'application/json' } },
+            );
+            const body = await response.json();
+
+            if (body.status === 'pending') {
+                if (Date.now() - startedAt > AI_POLL_LIMIT_MS) {
+                    aiError.value =
+                        'Правка затянулась. Обновите страницу через минуту.';
+                    aiPending.value = false;
+
+                    return;
+                }
+
+                return pollAi(id, startedAt);
+            }
+
+            aiLeft.value = body.left;
+            aiPending.value = false;
+
+            if (body.status === 'failed' || !body.result || !draft.value) {
+                aiError.value = body.error ?? 'Не получилось внести правку.';
+
+                return;
+            }
+
+            // Правка ИИ сохраняется сразу: не понравилась — «Отменить»
+            draft.value = {
+                ...draft.value,
+                title: body.result.title || draft.value.title,
+                slides: body.result.slides,
+            };
+            aiInstruction.value = '';
+            aiDone.value = true;
+            aiNote.value = body.result.note ?? null;
+            revision++;
+            dirty.value = true;
+            await refreshPreview();
+            await save(true);
+        } catch {
+            pollAi(id, startedAt);
+        }
+    }, AI_POLL_MS);
+}
 
 function unlock() {
     unlocking.value = true;
@@ -1182,6 +1706,30 @@ async function copyShare() {
                     </DropdownMenuContent>
                 </DropdownMenu>
 
+                <Dialog
+                    :open="chartSlide !== null"
+                    @update:open="!$event && (chartSlide = null)"
+                >
+                    <DialogContent
+                        class="max-h-[90vh] overflow-y-auto sm:max-w-xl"
+                    >
+                        <DialogHeader>
+                            <DialogTitle>Данные графика</DialogTitle>
+                            <DialogDescription>
+                                Подписи, значения и источник. График на слайде
+                                перерисуется после «Применить».
+                            </DialogDescription>
+                        </DialogHeader>
+                        <ChartEditor v-if="chartDraft" v-model="chartDraft" />
+                        <DialogFooter>
+                            <DialogClose as-child>
+                                <Button variant="outline">Отмена</Button>
+                            </DialogClose>
+                            <Button @click="applyChart">Применить</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
                 <Dialog v-model:open="templatesOpen">
                     <DialogContent class="sm:max-w-3xl">
                         <DialogHeader>
@@ -1319,10 +1867,140 @@ async function copyShare() {
                 />
             </div>
 
+            <!-- Правка прямо здесь: просьба к ИИ и «Отменить».
+                 Текст правят на слайде, порядок — перетаскиванием миниатюр -->
+            <div
+                v-if="canEdit"
+                class="border-rule bg-card space-y-2 rounded-xl border p-3"
+            >
+                <form
+                    class="flex flex-wrap items-center gap-2"
+                    @submit.prevent="askAi"
+                >
+                    <Sparkles
+                        class="text-action hidden size-4 flex-none sm:block"
+                    />
+                    <Input
+                        v-model="aiInstruction"
+                        :disabled="aiPending || aiLeft < 1"
+                        maxlength="1000"
+                        :placeholder="
+                            aiLeft < 1
+                                ? 'Правки через ИИ для этой презентации закончились'
+                                : 'Попросите ИИ: «сделай короче», «добавь слайд про риски»'
+                        "
+                        class="h-9 min-w-0 flex-1 basis-60"
+                    />
+                    <SelectNative
+                        v-model="aiScope"
+                        :disabled="aiPending"
+                        class="h-9 w-auto"
+                    >
+                        <option value="deck">Вся презентация</option>
+                        <option value="slide">Этот слайд</option>
+                    </SelectNative>
+                    <Button
+                        type="submit"
+                        size="sm"
+                        class="h-9"
+                        :disabled="
+                            aiPending || aiLeft < 1 || !aiInstruction.trim()
+                        "
+                    >
+                        <Spinner v-if="aiPending" />
+                        {{ aiPending ? 'ИИ правит…' : 'Изменить' }}
+                    </Button>
+                    <TooltipProvider :delay-duration="200">
+                        <div class="flex gap-1">
+                            <Tooltip>
+                                <TooltipTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="icon"
+                                        class="size-9"
+                                        aria-label="Отменить"
+                                        :disabled="!canUndo || undoing"
+                                        @click="undo"
+                                    >
+                                        <Undo2 class="size-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Отменить · ⌘Z</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                                <TooltipTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="icon"
+                                        class="size-9"
+                                        aria-label="Вернуть"
+                                        :disabled="!canRedo || undoing"
+                                        @click="redo"
+                                    >
+                                        <Redo2 class="size-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Вернуть · ⇧⌘Z</TooltipContent>
+                            </Tooltip>
+                        </div>
+                    </TooltipProvider>
+                </form>
+
+                <div
+                    class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                >
+                    <span>
+                        Нажмите на текст на слайде, чтобы поправить, или
+                        перетащите миниатюру
+                    </span>
+                    <span class="ml-auto">
+                        ИИ-правок осталось {{ aiLeft }} из {{ aiLimit }}
+                    </span>
+                    <span v-if="saveState === 'saving'">· Сохраняем…</span>
+                    <span v-else-if="saveState === 'saved' && !dirty"
+                        >· Сохранено</span
+                    >
+                </div>
+
+                <p v-if="aiError" class="text-destructive text-sm">
+                    {{ aiError }}
+                </p>
+                <p v-else-if="saveError" class="text-destructive text-sm">
+                    {{ saveError }}
+                </p>
+                <p v-else-if="aiDone" class="text-sm">
+                    Готово — ИИ поправил презентацию. Не понравилось — отмените
+                    стрелкой.
+                    <span v-if="aiNote" class="text-muted-foreground">
+                        {{ aiNote }}
+                    </span>
+                </p>
+            </div>
+
             <!-- Просмотр и оформление рядом: слева слайды с лентой
                  миниатюр, справа выбор темы и гаммы -->
             <div class="flex flex-col gap-5 lg:flex-row">
                 <DeckViewer
+                    v-if="canEdit"
+                    ref="viewer"
+                    :html="previewHtml"
+                    :theme="current.theme"
+                    :palette="current.palette"
+                    :deck-style="styleOf(current.theme)"
+                    :locked="current.locked"
+                    :presentable="!current.locked"
+                    editable
+                    @present="onPresent"
+                    @edit="editOnSlide"
+                    @reorder="reorder"
+                    @chart="openChart"
+                    @update:active="viewIndex = $event"
+                    class="h-[300px] w-full min-w-0 sm:h-[440px] lg:h-[560px] lg:flex-1"
+                />
+                <DeckViewer
+                    v-else
                     ref="viewer"
                     :src="current.previewUrl!"
                     :theme="current.theme"
