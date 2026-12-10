@@ -585,7 +585,7 @@ class PresentationPlanner
      * называет поля по-своему — subtitle вместо subheading, items
      * вместо bullets, — поэтому принимаем обе формы.
      */
-    private function normalizeSlide(array $slide): ?array
+    public function normalizeSlide(array $slide): ?array
     {
         $heading = $slide['heading'] ?? $slide['title'] ?? null;
 

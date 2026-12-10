@@ -76,7 +76,7 @@ test('перепечатка готовой презентации — один 
     expect(stepStates($presentation))->toBe(['Печатаем файл' => 'current']);
 });
 
-test('убранная в редакторе картинка удаляется с диска при сохранении', function () {
+test('убранная в редакторе картинка живёт, пока она есть в истории версий', function () {
     Queue::fake();
 
     $presentation = generating();
@@ -102,11 +102,19 @@ test('убранная в редакторе картинка удаляется
         ])
         ->assertSessionHasNoErrors();
 
+    // Прежняя версия с картинкой осталась в истории — откат вернёт и её
     expect(Storage::disk('local')->exists("$dir/0-keep.jpg"))->toBeTrue()
-        ->and(Storage::disk('local')->exists("$dir/1-gone.jpg"))->toBeFalse()
+        ->and(Storage::disk('local')->exists("$dir/1-gone.jpg"))->toBeTrue()
         ->and($presentation->refresh()->outline['slides'][1]['image'])->toBeNull();
 
     Queue::assertPushed(RenderPresentation::class);
+
+    // Версия ушла из истории — картинка больше никому не нужна
+    $presentation->versions()->delete();
+    $presentation->pruneImages();
+
+    expect(Storage::disk('local')->exists("$dir/0-keep.jpg"))->toBeTrue()
+        ->and(Storage::disk('local')->exists("$dir/1-gone.jpg"))->toBeFalse();
 });
 
 test('с поиском первый шаг — «Ищем источники»', function () {

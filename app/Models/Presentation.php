@@ -103,9 +103,18 @@ class Presentation extends Model
         $disk = Storage::disk(config('deck.disk'));
         $used = [];
 
-        foreach ($this->outline['slides'] ?? [] as $slide) {
-            if (is_array($slide) && is_array($slide['image'] ?? null) && filled($slide['image']['path'] ?? null)) {
-                $used[] = $slide['image']['path'];
+        // Картинки из прежних версий тоже нужны: откат к версии вернёт
+        // и их, а удалённый файл уже не вернуть
+        $outlines = [
+            $this->outline,
+            ...$this->versions()->pluck('outline')->all(),
+        ];
+
+        foreach ($outlines as $outline) {
+            foreach (is_array($outline) ? ($outline['slides'] ?? []) : [] as $slide) {
+                if (is_array($slide) && is_array($slide['image'] ?? null) && filled($slide['image']['path'] ?? null)) {
+                    $used[] = $slide['image']['path'];
+                }
             }
         }
 
@@ -140,6 +149,42 @@ class Presentation extends Model
     public function apiCalls(): HasMany
     {
         return $this->hasMany(ApiCall::class);
+    }
+
+    /** @return HasMany<PresentationVersion, $this> */
+    public function versions(): HasMany
+    {
+        return $this->hasMany(PresentationVersion::class);
+    }
+
+    /** @return HasMany<AiEdit, $this> */
+    public function aiEdits(): HasMany
+    {
+        return $this->hasMany(AiEdit::class);
+    }
+
+    /**
+     * Сохраняет текущую структуру в историю перед тем, как её поменять.
+     * Хранится KEEP последних версий; старые уходят.
+     */
+    public function rememberVersion(string $reason): void
+    {
+        if (blank($this->outline['slides'] ?? null)) {
+            return;
+        }
+
+        $this->versions()->create([
+            'outline' => $this->outline,
+            'theme' => $this->theme,
+            'palette' => $this->palette,
+            'reason' => $reason,
+        ]);
+
+        $old = $this->versions()->orderByDesc('id')->skip(PresentationVersion::KEEP)->take(1000)->pluck('id');
+
+        if ($old->isNotEmpty()) {
+            PresentationVersion::query()->whereIn('id', $old)->delete();
+        }
     }
 
     /** Публичная ссылка вида /p/a7f3k9x2 */

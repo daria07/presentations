@@ -12,8 +12,10 @@ use App\Http\Controllers\GuestTrialController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LegalController;
+use App\Http\Controllers\Presentations\AiEditController;
 use App\Http\Controllers\Presentations\PresentationController;
 use App\Http\Controllers\Presentations\PublicPresentationController;
+use App\Http\Controllers\Presentations\VersionController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\UnsubscribeController;
 use App\Http\Middleware\EnsureAdmin;
@@ -229,6 +231,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('preview');
 
         Route::get('{presentation}/download', [PresentationController::class, 'download'])->middleware('real')->name('download');
+
+        // История версий: список и откат
+        Route::get('{presentation}/versions', [VersionController::class, 'index'])
+            ->middleware('real')
+            ->name('versions');
+        Route::post('{presentation}/versions/{version}/restore', [VersionController::class, 'restore'])
+            ->middleware(['real', 'throttle:20,1'])
+            ->name('versions.restore');
+
+        // Правка через ИИ: запрос стоит денег — лимит по тарифу
+        // (AiEditController) и частота здесь
+        Route::post('{presentation}/ai-edits', [AiEditController::class, 'store'])
+            ->middleware(['real', 'throttle:10,1'])
+            ->name('ai-edits.store');
+        Route::get('{presentation}/ai-edits/{aiEdit}', [AiEditController::class, 'show'])
+            ->middleware(['real', 'throttle:120,1'])
+            ->name('ai-edits.show');
 
         // Печатается на лету: свой Chrome на каждый запрос, поэтому
         // ограничение строже, чем у готового файла

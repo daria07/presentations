@@ -170,6 +170,15 @@ class User extends Authenticatable implements PasskeyUser
         return $this->plan !== null && $this->plan_until !== null && $this->plan_until->isFuture();
     }
 
+    /** Сколько правок через ИИ доступно на одну презентацию — по тарифу */
+    public function aiEditsLimit(): int
+    {
+        $limits = (array) config('billing.ai_edits');
+        $plan = $this->planActive() ? (string) $this->plan : 'default';
+
+        return (int) ($limits[$plan] ?? $limits['default'] ?? 0);
+    }
+
     /** Генерации тарифа: после конца месяца — ноль, они не переносятся */
     public function planCredits(): int
     {

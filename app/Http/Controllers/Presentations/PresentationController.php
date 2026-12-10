@@ -11,6 +11,7 @@ use App\Http\Requests\Presentations\UpdateOutlineRequest;
 use App\Jobs\GeneratePresentation;
 use App\Jobs\PrepareQuestions;
 use App\Jobs\RenderPresentation;
+use App\Models\AiEdit;
 use App\Models\Presentation;
 use App\Services\Billing\Discount;
 use App\Services\Billing\UnlockPresentation;
@@ -410,6 +411,8 @@ class PresentationController extends Controller
 
         $key = (string) $request->input('template');
         $template = (array) Templates::find($key);
+        $presentation->rememberVersion('template');
+
         $outline = $presentation->outline;
         // Виды графиков не трогаем: их мог выбрать человек в редакторе
         $outline['slides'] = LayoutVariants::assign($outline['slides'], (int) $presentation->id, $template, charts: false);
@@ -505,7 +508,7 @@ class PresentationController extends Controller
     }
 
     /** Редактор структуры */
-    public function edit(Presentation $presentation): Response
+    public function edit(Request $request, Presentation $presentation): Response
     {
         $this->authorize('update', $presentation);
 
@@ -524,6 +527,11 @@ class PresentationController extends Controller
             ],
             'layouts' => $this->layouts(),
             'icons' => Icons::names(),
+            // Правки через ИИ: сколько осталось на эту презентацию
+            'aiEdits' => [
+                'limit' => $request->user()->aiEditsLimit(),
+                'used' => $presentation->aiEdits()->whereIn('status', [AiEdit::PENDING, AiEdit::DONE])->count(),
+            ],
         ]);
     }
 
@@ -550,6 +558,10 @@ class PresentationController extends Controller
         }
 
         $title = $request->string('title')->trim()->value();
+
+        // Прежнюю версию — в историю, чтобы правку можно было откатить.
+        // Применённую правку ИИ подписываем отдельно: её откатывают чаще
+        $presentation->rememberVersion($request->boolean('fromAi') ? 'ai' : 'edit');
 
         // Для метрик: пользуются ли редактором. Мимо fillable — это наш
         // учёт, а не данные из формы; сохранится вместе с правками

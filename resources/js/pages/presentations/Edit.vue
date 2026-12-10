@@ -5,10 +5,12 @@ import { Head, router } from '@inertiajs/vue3';
 import {
     ArrowDown,
     ArrowUp,
+    History,
     ImageOff,
     Pencil,
     Plus,
     RefreshCw,
+    Sparkles,
     Trash2,
     Undo2,
 } from '@lucide/vue';
@@ -26,6 +28,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SelectNative } from '@/components/ui/select-native';
 import { Textarea } from '@/components/ui/textarea';
+import { slides as pluralSlides } from '@/lib/plural';
 
 type Bullet = { title: string; text: string };
 type Stat = { value: string; label: string };
@@ -84,6 +87,8 @@ const props = defineProps<{
         locked: boolean;
     };
     layouts: { key: string; name: string }[];
+    /** Правки через ИИ на эту презентацию: лимит по тарифу и сколько уже было */
+    aiEdits: { limit: number; used: number };
 }>();
 
 defineOptions({
@@ -475,6 +480,198 @@ function restoreImage(slide: Slide) {
     removedImages.value.delete(slide);
 }
 
+/* ---------- Правка через ИИ ---------- */
+
+/*
+   Просьба уходит вместе с текущим черновиком: человек мог что-то
+   поменять и не сохранить. Ответ — предложение: подставляем его в
+   черновик, превью обновляется само, а сохранить или отменить решает
+   человек. До решения держим прежний черновик (aiBackup).
+*/
+const aiInstruction = ref('');
+const aiScope = ref<'deck' | 'slide'>('deck');
+const aiPending = ref(false);
+const aiError = ref<string | null>(null);
+const aiLeft = ref(Math.max(0, props.aiEdits.limit - props.aiEdits.used));
+const aiBackup = ref<string | null>(null);
+let aiTimer: number | undefined;
+
+const AI_POLL_MS = 2500;
+const AI_POLL_LIMIT_MS = 4 * 60 * 1000;
+
+async function askAi() {
+    const instruction = aiInstruction.value.trim();
+
+    if (!instruction || aiPending.value || aiLeft.value < 1) return;
+
+    aiPending.value = true;
+    aiError.value = null;
+
+    try {
+        const response = await fetch(
+            `/presentations/${props.presentation.id}/ai-edits`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': csrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    instruction,
+                    slide: aiScope.value === 'slide' ? active.value : null,
+                    title: title.value,
+                    subtitle: subtitle.value || null,
+                    slides: slides.value,
+                }),
+            },
+        );
+
+        const body = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            aiError.value =
+                body?.message ?? 'Не получилось отправить. Попробуйте ещё раз.';
+            aiPending.value = false;
+
+            return;
+        }
+
+        aiLeft.value = body.left;
+        pollAi(body.id, Date.now());
+    } catch {
+        aiError.value = 'Нет связи. Попробуйте ещё раз.';
+        aiPending.value = false;
+    }
+}
+
+function pollAi(id: number, startedAt: number) {
+    aiTimer = window.setTimeout(async () => {
+        try {
+            const response = await fetch(
+                `/presentations/${props.presentation.id}/ai-edits/${id}`,
+                { headers: { Accept: 'application/json' } },
+            );
+            const body = await response.json();
+
+            if (body.status === 'pending') {
+                if (Date.now() - startedAt > AI_POLL_LIMIT_MS) {
+                    aiError.value =
+                        'Правка затянулась. Обновите страницу через минуту.';
+                    aiPending.value = false;
+
+                    return;
+                }
+
+                return pollAi(id, startedAt);
+            }
+
+            aiLeft.value = body.left;
+            aiPending.value = false;
+
+            if (body.status === 'failed' || !body.result) {
+                aiError.value = body.error ?? 'Не получилось внести правку.';
+
+                return;
+            }
+
+            applyAi(body.result);
+        } catch {
+            pollAi(id, startedAt);
+        }
+    }, AI_POLL_MS);
+}
+
+function applyAi(result: {
+    title: string;
+    subtitle: string | null;
+    slides: Slide[];
+}) {
+    // Отменить можно до самого первого предложения ИИ, а не до последнего
+    aiBackup.value ??= currentState();
+
+    title.value = result.title || title.value;
+    subtitle.value = result.subtitle ?? '';
+    slides.value = result.slides;
+    active.value = Math.min(active.value, slides.value.length - 1);
+    aiInstruction.value = '';
+}
+
+function cancelAi() {
+    if (!aiBackup.value) return;
+
+    const before = JSON.parse(aiBackup.value) as {
+        title: string;
+        subtitle: string;
+        slides: Slide[];
+    };
+
+    title.value = before.title;
+    subtitle.value = before.subtitle;
+    slides.value = before.slides;
+    active.value = Math.min(active.value, slides.value.length - 1);
+    aiBackup.value = null;
+}
+
+onBeforeUnmount(() => window.clearTimeout(aiTimer));
+
+/* ---------- История версий ---------- */
+
+type Version = {
+    id: number;
+    label: string;
+    at: string | null;
+    title: string;
+    slides: number;
+};
+
+const historyOpen = ref(false);
+const versions = ref<Version[] | null>(null);
+const restoring = ref<number | null>(null);
+
+async function openHistory() {
+    historyOpen.value = true;
+    versions.value = null;
+
+    try {
+        const response = await fetch(
+            `/presentations/${props.presentation.id}/versions`,
+            { headers: { Accept: 'application/json' } },
+        );
+        versions.value = (await response.json()).versions;
+    } catch {
+        versions.value = [];
+    }
+}
+
+const formatTime = (iso: string | null) =>
+    iso
+        ? new Date(iso).toLocaleString('ru-RU', {
+              day: 'numeric',
+              month: 'long',
+              hour: '2-digit',
+              minute: '2-digit',
+          })
+        : '';
+
+function restore(version: Version) {
+    restoring.value = version.id;
+
+    router.post(
+        `/presentations/${props.presentation.id}/versions/${version.id}/restore`,
+        {},
+        {
+            preserveScroll: true,
+            // Сервер возвращает на эту же страницу уже с прежней версией:
+            // без preserveState редактор собирается заново из неё
+            preserveState: false,
+            onSuccess: () => (historyOpen.value = false),
+            onFinish: () => (restoring.value = null),
+        },
+    );
+}
+
 /* ---------- Сохранение ---------- */
 
 function save(then?: () => void) {
@@ -487,11 +684,14 @@ function save(then?: () => void) {
             title: title.value,
             subtitle: subtitle.value || null,
             slides: slides.value,
+            // В истории версий такая правка подписана «До правки ИИ»
+            fromAi: aiBackup.value !== null,
         },
         {
             preserveScroll: true,
             onSuccess: () => {
                 snapshot.value = currentState();
+                aiBackup.value = null;
                 // Файлы убранных картинок сервер уже удалил
                 removedImages.value = new WeakMap();
                 refreshPreview();
@@ -576,6 +776,16 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
             </span>
 
             <div class="order-3 ml-auto flex flex-none items-center gap-2">
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    title="История версий"
+                    @click="openHistory"
+                >
+                    <History class="size-4" />
+                    <span class="hidden sm:inline">История</span>
+                </Button>
+
                 <Button variant="ghost" size="sm" @click="done">
                     Выйти
                     <span class="hidden sm:inline">из редактора</span>
@@ -614,6 +824,69 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                 <Plus class="size-4" />
                 Слайд
             </Button>
+        </div>
+
+        <!-- Правка через ИИ: просьба словами, результат — в черновик -->
+        <div class="border-rule flex-none border-b px-3 py-2.5 sm:px-4">
+            <div
+                v-if="aiBackup"
+                class="bg-action/10 mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2 text-sm"
+            >
+                <Sparkles class="text-action size-4 flex-none" />
+                <span class="min-w-0 flex-1">
+                    ИИ поправил презентацию — посмотрите результат в превью.
+                    Пока не сохраните, правку можно отменить.
+                </span>
+                <Button size="sm" :disabled="saving" @click="save()">
+                    Сохранить
+                </Button>
+                <Button variant="outline" size="sm" @click="cancelAi">
+                    <Undo2 class="size-4" />
+                    Отменить правку
+                </Button>
+            </div>
+
+            <form
+                class="flex flex-wrap items-center gap-2"
+                @submit.prevent="askAi"
+            >
+                <Sparkles
+                    class="text-action hidden size-4 flex-none sm:block"
+                />
+                <Input
+                    v-model="aiInstruction"
+                    :disabled="aiPending || aiLeft < 1"
+                    maxlength="1000"
+                    :placeholder="
+                        aiLeft < 1
+                            ? 'Правки через ИИ для этой презентации закончились'
+                            : 'Попросите ИИ: «сделай короче», «добавь слайд про риски»'
+                    "
+                    class="h-9 min-w-0 flex-1 basis-60"
+                />
+                <SelectNative
+                    v-model="aiScope"
+                    :disabled="aiPending"
+                    class="h-9 w-auto"
+                >
+                    <option value="deck">Вся презентация</option>
+                    <option value="slide">Слайд {{ active + 1 }}</option>
+                </SelectNative>
+                <Button
+                    type="submit"
+                    size="sm"
+                    class="h-9"
+                    :disabled="aiPending || aiLeft < 1 || !aiInstruction.trim()"
+                >
+                    {{ aiPending ? 'ИИ правит…' : 'Изменить' }}
+                </Button>
+                <span class="text-muted-foreground w-full text-xs sm:w-auto">
+                    Осталось {{ aiLeft }} из {{ aiEdits.limit }}
+                </span>
+            </form>
+            <p v-if="aiError" class="text-destructive mt-1.5 text-sm">
+                {{ aiError }}
+            </p>
         </div>
 
         <p
@@ -1244,6 +1517,60 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                 />
             </aside>
         </div>
+
+        <Dialog v-model:open="historyOpen">
+            <DialogContent class="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>История версий</DialogTitle>
+                    <DialogDescription>
+                        Версии сохраняются перед каждой правкой. Вернуть можно
+                        любую — текущая тоже останется в истории.
+                        <template v-if="isDirty">
+                            Несохранённые правки при этом пропадут.
+                        </template>
+                    </DialogDescription>
+                </DialogHeader>
+
+                <p
+                    v-if="versions === null"
+                    class="text-muted-foreground py-6 text-center text-sm"
+                >
+                    Загружаем…
+                </p>
+                <p
+                    v-else-if="!versions.length"
+                    class="text-muted-foreground py-6 text-center text-sm"
+                >
+                    Пока нет прежних версий: они появятся после первого
+                    сохранения.
+                </p>
+                <ul v-else class="-mx-2 max-h-[60vh] overflow-y-auto">
+                    <li
+                        v-for="v in versions"
+                        :key="v.id"
+                        class="hover:bg-secondary/60 flex items-center gap-3 rounded-lg px-2 py-2"
+                    >
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-medium">
+                                {{ v.label }}
+                            </p>
+                            <p class="text-muted-foreground truncate text-xs">
+                                {{ formatTime(v.at) }} ·
+                                {{ pluralSlides(v.slides) }} · {{ v.title }}
+                            </p>
+                        </div>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            :disabled="restoring !== null"
+                            @click="restore(v)"
+                        >
+                            {{ restoring === v.id ? 'Возвращаем…' : 'Вернуть' }}
+                        </Button>
+                    </li>
+                </ul>
+            </DialogContent>
+        </Dialog>
 
         <Dialog :open="leaving" @update:open="leaving = false">
             <DialogContent class="sm:max-w-xl">

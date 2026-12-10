@@ -1345,16 +1345,10 @@ async function copyShare() {
                         </p>
                         <button
                             type="button"
-                            class="border-border hover:border-foreground/40 w-full cursor-pointer rounded-lg border p-1.5 text-left transition-colors"
+                            class="border-border hover:border-foreground/40 w-full cursor-pointer rounded-lg border px-2.5 py-2 text-left transition-colors"
                             @click="templatesOpen = true"
                         >
-                            <TemplateCover
-                                v-if="currentTemplate"
-                                :template="currentTemplate"
-                            />
-                            <span
-                                class="block px-1 pt-1.5 pb-0.5 text-sm font-medium"
-                            >
+                            <span class="block text-sm font-medium">
                                 {{
                                     currentTemplate
                                         ? currentTemplate.name
@@ -1362,7 +1356,7 @@ async function copyShare() {
                                 }}
                             </span>
                             <span
-                                class="text-muted-foreground block px-1 pb-0.5 text-xs"
+                                class="text-muted-foreground mt-0.5 block text-xs"
                             >
                                 Все шаблоны →
                             </span>
