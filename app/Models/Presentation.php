@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
  * @property string $topic
  * @property string|null $source_text
  * @property int $slide_count
+ * @property string|null $segment
  * @property array|null $clarifications
  * @property array<string, mixed>|null $brief
  * @property array|null $outline

@@ -85,6 +85,15 @@ const props = defineProps<{
         revenue: number;
         repeaters: number;
     }[];
+    /* Школьники, студенты, учителя — размечает segments:classify */
+    segments: {
+        key: string;
+        label: string;
+        users: number;
+        paying: number;
+        revenue: number;
+        payments: number;
+    }[];
     groups: Group[];
     users: {
         items: Row[];
@@ -230,6 +239,13 @@ const exportUrl = computed(
         '/admin/metrics/export?' + new URLSearchParams(query(form)).toString(),
 );
 
+/* Все презентации людей из выборки: тема, ответы, сегмент, оплаты */
+const presentationsExportUrl = computed(
+    () =>
+        '/admin/metrics/presentations-export?' +
+        new URLSearchParams(query(form)).toString(),
+);
+
 const rubles = (kopecks: number) =>
     (kopecks / 100).toLocaleString('ru-RU', { maximumFractionDigits: 0 });
 
@@ -288,7 +304,13 @@ const selectClass =
                     :href="exportUrl"
                     class="border-border hover:bg-secondary cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition-colors"
                 >
-                    Скачать CSV
+                    Люди, CSV
+                </a>
+                <a
+                    :href="presentationsExportUrl"
+                    class="border-border hover:bg-secondary cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition-colors"
+                >
+                    Презентации и оплаты, CSV
                 </a>
             </template>
         </PageHeader>
@@ -531,6 +553,85 @@ const selectClass =
                     в среднем от регистрации
                 </p>
             </div>
+        </div>
+
+        <!-- Сегменты: кто платит — школьники, студенты или учителя -->
+        <div class="border-border bg-card min-w-0 rounded-xl border p-4 sm:p-5">
+            <div
+                class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
+            >
+                <h2 class="text-sm font-medium">Сегменты</h2>
+                <p class="text-muted-foreground text-xs">
+                    ИИ разметил по теме и ответам на уточнения; человек — по
+                    самому частому сегменту его презентаций
+                </p>
+            </div>
+
+            <div v-if="segments.length" class="overflow-x-auto">
+                <table class="w-full min-w-[640px] text-sm">
+                    <thead>
+                        <tr
+                            class="text-muted-foreground border-border border-b text-left text-xs"
+                        >
+                            <th class="py-2 pr-4 font-medium">Сегмент</th>
+                            <th class="py-2 pr-4 text-right font-medium">
+                                Людей
+                            </th>
+                            <th class="py-2 pr-4 text-right font-medium">
+                                Заплатили
+                            </th>
+                            <th class="py-2 pr-4 text-right font-medium">
+                                Платят, %
+                            </th>
+                            <th class="py-2 pr-4 text-right font-medium">
+                                Выручка
+                            </th>
+                            <th class="py-2 pr-4 text-right font-medium">
+                                Доля выручки
+                            </th>
+                            <th class="py-2 text-right font-medium">
+                                LTV платящего
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-border divide-y">
+                        <tr v-for="s in segments" :key="s.key">
+                            <td
+                                class="py-2 pr-4"
+                                :class="
+                                    s.key === 'none' && 'text-muted-foreground'
+                                "
+                            >
+                                {{ s.label }}
+                            </td>
+                            <td class="py-2 pr-4 text-right tabular-nums">
+                                {{ s.users }}
+                            </td>
+                            <td class="py-2 pr-4 text-right tabular-nums">
+                                {{ s.paying }}
+                            </td>
+                            <td
+                                class="py-2 pr-4 text-right font-medium tabular-nums"
+                            >
+                                {{ percent(s.paying, s.users) }}
+                            </td>
+                            <td class="py-2 pr-4 text-right tabular-nums">
+                                {{ rubles(s.revenue) }} ₽
+                            </td>
+                            <td class="py-2 pr-4 text-right tabular-nums">
+                                {{ percent(s.revenue, totals.revenue) }}
+                            </td>
+                            <td class="py-2 text-right tabular-nums">
+                                {{ per(s.revenue, s.paying) }}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p v-else class="text-muted-foreground text-sm">
+                Пока не размечено. На сервере:
+                <code class="text-xs">php artisan segments:classify</code>
+            </p>
         </div>
 
         <!-- Когорты: люди по неделе регистрации и что они принесли на сегодня -->

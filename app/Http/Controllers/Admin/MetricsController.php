@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use App\Models\Presentation;
 use App\Models\User;
+use App\Support\Segments;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -43,6 +44,7 @@ class MetricsController extends Controller
             'totals' => fn () => $this->totals($filters),
             'groups' => fn () => $this->groups($filters),
             'cohorts' => fn () => $this->cohorts($filters),
+            'segments' => fn () => $this->segments($filters),
             'users' => fn () => $this->users($filters),
         ]);
     }
@@ -60,6 +62,7 @@ class MetricsController extends Controller
             'Правил презентаций', 'Сохранений правок',
             'Оплат', 'Оплачено, ₽', 'Первая оплата', 'Остаток генераций',
             'Скидка: вариант', 'Скидку видел', 'Скидку нажал', 'Купил со скидкой',
+            'Сегмент',
         ];
 
         return response()->streamDownload(function () use ($filters, $columns, $tz) {
@@ -102,11 +105,86 @@ class MetricsController extends Controller
                     $u->promo_shown_at?->timezone($tz)->format('Y-m-d H:i'),
                     $u->promo_clicked_at?->timezone($tz)->format('Y-m-d H:i'),
                     $u->discount_used_at?->timezone($tz)->format('Y-m-d H:i'),
+                    Segments::label($u->getAttribute('segment')),
                 ], ';');
             });
 
             fclose($out);
         }, 'metrics-'.now(config('admin.timezone'))->format('Y-m-d').'.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Все презентации людей из выборки — одной таблицей с оплатами
+     * человека и сегментом: тема, ответы на уточнения, чем оплачена.
+     */
+    public function exportPresentations(Request $request): StreamedResponse
+    {
+        $filters = $this->filters($request);
+        $tz = config('admin.timezone');
+
+        $columns = [
+            'Дата', 'ID', 'Почта', 'Тема', 'Ответы на уточнения', 'Сегмент презентации',
+            'Сегмент человека', 'Статус', 'Чем оплачена', 'Слайдов', 'Правок',
+            'Оплат у человека', 'Оплачено человеком, ₽', 'Первая оплата человека',
+            'utm_source', 'utm_campaign',
+        ];
+
+        $paidWith = [
+            'trial' => 'пробная', 'credit' => 'генерация', 'plan' => 'подписка', 'unlocked' => 'открыта после пробной',
+        ];
+
+        return response()->streamDownload(function () use ($filters, $columns, $tz, $paidWith) {
+            $out = fopen('php://output', 'w');
+
+            if ($out === false) {
+                return;
+            }
+
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $columns, ';');
+
+            $users = $this->usersQuery($filters)->reorder()->get()->keyBy('id');
+
+            Presentation::query()
+                ->whereIn('user_id', $users->keys())
+                ->select(['id', 'user_id', 'topic', 'clarifications', 'segment', 'status', 'paid_with', 'slide_count', 'edits_count', 'created_at'])
+                ->lazyById(500)
+                ->each(function (Presentation $p) use ($out, $tz, $users, $paidWith) {
+                    $u = $users->get($p->user_id);
+
+                    if ($u === null) {
+                        return;
+                    }
+
+                    $answers = collect($p->clarifications ?? [])
+                        ->filter(fn ($q) => is_array($q) && filled($q['answer'] ?? null))
+                        ->map(fn ($q) => ($q['question'] ?? '').' — '.$q['answer'])
+                        ->implode(' | ');
+
+                    fputcsv($out, [
+                        $p->created_at?->timezone($tz)->format('Y-m-d H:i'),
+                        $p->id,
+                        $u->email,
+                        $p->topic,
+                        $answers,
+                        Segments::label($p->segment),
+                        Segments::label($u->getAttribute('segment')),
+                        $p->status->value,
+                        $paidWith[$p->paid_with ?? ''] ?? (string) $p->paid_with,
+                        $p->slide_count,
+                        (int) $p->edits_count,
+                        (int) $u->getAttribute('payments_count'),
+                        number_format((int) $u->getAttribute('paid_total') / 100, 0, '.', ''),
+                        $u->getAttribute('first_paid_at') ? Date::parse($u->getAttribute('first_paid_at'))->timezone($tz)->format('Y-m-d H:i') : '',
+                        $u->utm_source,
+                        $u->utm_campaign,
+                    ], ';');
+                });
+
+            fclose($out);
+        }, 'presentations-'.now(config('admin.timezone'))->format('Y-m-d').'.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
@@ -385,6 +463,41 @@ class MetricsController extends Controller
             ->map(fn ($r) => Date::parse($r->created_at)->diffInMinutes(Date::parse($r->first_at), true) / 1440);
 
         return $days->isEmpty() ? null : round((float) $days->avg(), 1);
+    }
+
+    /**
+     * Сегменты: школьники, студенты, учителя — сколько их, сколько
+     * заплатили и сколько принесли. Размечает segments:classify.
+     *
+     * @param  array<string, string>  $filters
+     * @return list<array{key: string, label: string, users: int, paying: int, revenue: int, payments: int}>
+     */
+    private function segments(array $filters): array
+    {
+        $rows = $this->withOutcomes($filters)
+            ->toBase()
+            ->select('users.segment', 'pa.amount', 'pa.payments')
+            ->get()
+            ->groupBy(fn (object $r): string => is_string($r->segment ?? null) ? $r->segment : '');
+
+        $order = [...array_keys(Segments::LABELS), ''];
+
+        return array_values(array_filter(array_map(function (string $key) use ($rows) {
+            $group = $rows->get($key);
+
+            if ($group === null || $group->isEmpty()) {
+                return null;
+            }
+
+            return [
+                'key' => $key === '' ? 'none' : $key,
+                'label' => Segments::label($key === '' ? null : $key),
+                'users' => $group->count(),
+                'paying' => $group->filter(fn ($r) => $r->payments !== null)->count(),
+                'revenue' => (int) $group->sum(fn ($r) => (int) $r->amount),
+                'payments' => (int) $group->sum(fn ($r) => (int) $r->payments),
+            ];
+        }, $order)));
     }
 
     /**

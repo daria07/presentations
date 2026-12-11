@@ -140,6 +140,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         // Метрики: метки, с которыми пришли люди, и что из них вышло
         Route::get('metrics', [MetricsController::class, 'index'])->name('metrics');
+        Route::get('metrics/presentations-export', [MetricsController::class, 'exportPresentations'])
+            ->middleware('throttle:10,1,metrics.presentations:')
+            ->name('metrics.presentations-export');
         Route::get('metrics/export', [MetricsController::class, 'export'])
             ->middleware('throttle:10,1,metrics.export:')
             ->name('metrics.export');
