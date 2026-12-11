@@ -178,6 +178,8 @@ async function stopPresenting() {
 
     presenting.value = false;
 
+    if (stageHost.value) stageHost.value.style.transform = '';
+
     if (fullscreenElement()) {
         await Promise.resolve(exitFullscreen()).catch(() => undefined);
     }
@@ -197,8 +199,98 @@ function onFullscreenChange() {
     }
 }
 
+/*
+   Свайп в показе: на телефоне слайды листают пальцем. Слайд едет за
+   пальцем, а отпустили — либо следующий (сдвиг заметный и в основном
+   по горизонтали), либо возвращается на место. Клик, который браузер
+   пришлёт вслед за свайпом, гасим — иначе слайд перелистнётся дважды.
+*/
+const SWIPE_MIN = 40;
+
+let touchX = 0;
+let touchY = 0;
+let touchDx = 0;
+let swiping = false;
+let swallowClick = false;
+
+function onTouchStart(event: TouchEvent) {
+    if (!presenting.value || event.touches.length !== 1) return;
+
+    touchX = event.touches[0].clientX;
+    touchY = event.touches[0].clientY;
+    touchDx = 0;
+    swiping = true;
+
+    if (stageHost.value) stageHost.value.style.transition = 'none';
+}
+
+function onTouchMove(event: TouchEvent) {
+    if (!swiping || !stageHost.value) return;
+
+    const dx = event.touches[0].clientX - touchX;
+    const dy = event.touches[0].clientY - touchY;
+
+    if (Math.abs(dx) < Math.abs(dy)) return;
+
+    // У краёв ленты — упругое сопротивление: дальше листать некуда
+    const edge =
+        (dx > 0 && index.value === 0) ||
+        (dx < 0 && index.value === total.value - 1);
+
+    touchDx = dx;
+    stageHost.value.style.transform = `translateX(${edge ? dx / 4 : dx}px)`;
+}
+
+function onTouchEnd(event: TouchEvent) {
+    if (!swiping) return;
+
+    swiping = false;
+
+    const dy = (event.changedTouches[0]?.clientY ?? touchY) - touchY;
+    const host = stageHost.value;
+    const step = touchDx < 0 ? 1 : -1;
+    const next = index.value + step;
+    const turn =
+        Math.abs(touchDx) >= SWIPE_MIN &&
+        Math.abs(touchDx) >= Math.abs(dy) * 1.3 &&
+        next >= 0 &&
+        next < total.value;
+
+    if (Math.abs(touchDx) >= SWIPE_MIN) {
+        swallowClick = true;
+        window.setTimeout(() => (swallowClick = false), 400);
+    }
+
+    if (!host) return;
+
+    if (!turn) {
+        // Не дотянули — слайд возвращается на место
+        host.style.transition = 'transform .25s ease';
+        host.style.transform = '';
+
+        return;
+    }
+
+    // Новый слайд въезжает с той стороны, куда тянули
+    show(next);
+    host.style.transition = 'none';
+    host.style.transform = `translateX(${step * 35}%)`;
+    void host.offsetWidth; // зафиксировать стартовое положение до анимации
+
+    requestAnimationFrame(() => {
+        host.style.transition = 'transform .28s ease-out';
+        host.style.transform = '';
+    });
+}
+
 function onStageClick(event: MouseEvent) {
     if (!presenting.value || !stage.value) return;
+
+    if (swallowClick) {
+        swallowClick = false;
+
+        return;
+    }
 
     // Ссылки на слайде источников должны открываться, а не листать
     const link = event
@@ -810,8 +902,12 @@ onBeforeUnmount(() => {
         <div
             ref="stage"
             class="relative min-w-0 flex-1"
-            :class="presenting && 'cursor-pointer'"
+            :class="presenting && 'cursor-pointer touch-pan-y'"
             @click="onStageClick"
+            @touchstart.passive="onTouchStart"
+            @touchmove.passive="onTouchMove"
+            @touchend="onTouchEnd"
+            @touchcancel="onTouchEnd"
         >
             <div
                 ref="stageHost"

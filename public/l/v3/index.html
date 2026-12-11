@@ -182,10 +182,82 @@
                 }
             }
             /* примеры презентаций */
-            .ex-grid {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-                gap: 20px;
+            /* Примеры: слайдер Swiper. На телефоне видна карточка и край
+               следующей — понятно, что листается. Тени карточек не режем:
+               у слайдера запас по краям, компенсированный отрицательным
+               отступом */
+            .ex-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 16px;
+            }
+            .ex-nav {
+                display: flex;
+                gap: 8px;
+            }
+            .ex-nav button {
+                width: 44px;
+                height: 44px;
+                border-radius: 50%;
+                border: 1px solid rgba(251, 245, 234, 0.45);
+                background: rgba(251, 245, 234, 0.08);
+                color: #fbf5ea;
+                font-size: 18px;
+                line-height: 1;
+                cursor: pointer;
+                transition:
+                    background 0.2s ease,
+                    opacity 0.2s ease;
+            }
+            .ex-nav button:hover {
+                background: rgba(251, 245, 234, 0.2);
+            }
+            .ex-nav button.swiper-button-disabled {
+                opacity: 0.35;
+                cursor: default;
+            }
+            /* .swiper в селекторе — чтобы перебить стили Swiper,
+               они подключаются позже */
+            .ex-slider.swiper {
+                /* Ширина явно: в колонке флекса без неё Swiper растягивается
+                   на всю ленту слайдов */
+                box-sizing: border-box;
+                width: calc(100% + 28px);
+                min-width: 0;
+                margin: -10px -14px -24px;
+                padding: 10px 14px 24px;
+            }
+            .ex-slider .swiper-slide {
+                display: flex;
+                height: auto;
+                box-sizing: border-box;
+            }
+            .ex-pagination {
+                margin-top: 4px;
+                display: flex;
+                justify-content: center;
+                gap: 8px;
+            }
+            .ex-pagination .swiper-pagination-bullet {
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: rgba(251, 245, 234, 0.35);
+                cursor: pointer;
+                transition:
+                    background 0.2s ease,
+                    width 0.2s ease;
+            }
+            .ex-pagination .swiper-pagination-bullet-active {
+                width: 22px;
+                border-radius: 4px;
+                background: #fbf5ea;
+            }
+            @media (max-width: 767px) {
+                .ex-nav {
+                    display: none;
+                }
             }
             .ex-card {
                 display: flex;
@@ -224,6 +296,14 @@
                 font-size: 18px;
                 font-weight: 700;
                 line-height: 1.3;
+            }
+            /* Для кого пример: под названием, тише его */
+            .ex-for {
+                padding: 0 8px;
+                margin-top: -6px;
+                font-size: 14px;
+                line-height: 1.35;
+                color: #8a6a52;
             }
             .ex-link {
                 padding: 0 8px;
@@ -394,6 +474,7 @@
                 text-underline-offset: 6px;
             }
         </style>
+        <link rel="stylesheet" href="/l/v3/vendor/swiper.min.css" />
     </head>
     <body>
         <div
@@ -1808,7 +1889,8 @@
                     <div
                         style="display: flex; flex-direction: column; gap: 24px"
                     >
-                        <h3
+                        <div class="ex-head">
+                            <h3
                             style="
                                 margin: 0;
                                 font-family: Unbounded, system-ui, sans-serif;
@@ -1818,69 +1900,181 @@
                         >
                             Примеры презентаций
                         </h3>
-                        <div class="ex-grid">
+                            <div class="ex-nav">
+                                <button
+                                    type="button"
+                                    class="ex-prev"
+                                    aria-label="Предыдущие примеры"
+                                >
+                                    ←
+                                </button>
+                                <button
+                                    type="button"
+                                    class="ex-next"
+                                    aria-label="Следующие примеры"
+                                >
+                                    →
+                                </button>
+                            </div>
+                        </div>
+                        <div class="ex-slider swiper" aria-label="Примеры презентаций">
+                            <div class="swiper-wrapper">
                             <a
-                                class="ex-card"
+                                class="ex-card swiper-slide"
+                                href="https://slaidusha.ru/p/ua9j5lnf3ztx#view=Fit"
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                <img
+                                    src="/l/v3/examples/stroygrad.jpg"
+                                    alt="Обложка презентации «СтройГрад: дом под ключ за 6 месяцев»"
+                                    loading="lazy"
+                                    width="960"
+                                    height="540"
+                                />
+                                <span class="ex-title">СтройГрад: дом под ключ за 6 месяцев</span>
+                                <span class="ex-for">Презентация для строительной компании</span>
+                                <span class="ex-link">Смотреть презентацию →</span>
+                            </a>
+                            <a
+                                class="ex-card swiper-slide"
+                                href="https://slaidusha.ru/p/lofqgwojotwe#view=Fit"
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                <img
+                                    src="/l/v3/examples/baikal.jpg"
+                                    alt="Обложка презентации «Зимний Байкал за пять дней»"
+                                    loading="lazy"
+                                    width="960"
+                                    height="540"
+                                />
+                                <span class="ex-title">Зимний Байкал за пять дней</span>
+                                <span class="ex-for">Презентация для турагентства и тревел-блогера</span>
+                                <span class="ex-link">Смотреть презентацию →</span>
+                            </a>
+                            <a
+                                class="ex-card swiper-slide"
+                                href="https://slaidusha.ru/p/lag1argot36i#view=Fit"
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                <img
+                                    src="/l/v3/examples/apartments.jpg"
+                                    alt="Обложка презентации «ЖК «Северный парк»: квартира для семьи у парка»"
+                                    loading="lazy"
+                                    width="960"
+                                    height="540"
+                                />
+                                <span class="ex-title">ЖК «Северный парк»: квартира для семьи у парка</span>
+                                <span class="ex-for">Презентация для менеджера по продаже недвижимости</span>
+                                <span class="ex-link">Смотреть презентацию →</span>
+                            </a>
+                            <a
+                                class="ex-card swiper-slide"
                                 href="https://slaidusha.ru/p/j2bzo0zncojq#view=Fit"
                                 target="_blank"
                                 rel="noopener"
                             >
                                 <img
-                                    src="/l/v3/examples/constellations.jpg"
+                                    src="/l/v3/examples/constellations-v2.jpg"
                                     alt="Обложка презентации «Созвездия: от мифа к точной карте неба»"
                                     loading="lazy"
                                     width="960"
-                                    height="538"
+                                    height="540"
                                 />
-                                <span class="ex-title"
-                                    >Созвездия: от мифа к точной карте
-                                    неба</span
-                                >
-                                <span class="ex-link"
-                                    >Смотреть презентацию →</span
-                                >
+                                <span class="ex-title">Созвездия: от мифа к точной карте неба</span>
+                                <span class="ex-for">Презентация для студента</span>
+                                <span class="ex-link">Смотреть презентацию →</span>
                             </a>
                             <a
-                                class="ex-card"
+                                class="ex-card swiper-slide"
+                                href="https://slaidusha.ru/p/rfsoeq628anz#view=Fit"
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                <img
+                                    src="/l/v3/examples/ai-tools.jpg"
+                                    alt="Обложка презентации «Нейросети для работы: где найти 10 часов в неделю»"
+                                    loading="lazy"
+                                    width="960"
+                                    height="540"
+                                />
+                                <span class="ex-title">Нейросети для работы: где найти 10 часов в неделю</span>
+                                <span class="ex-for">Презентация для блогера и эксперта</span>
+                                <span class="ex-link">Смотреть презентацию →</span>
+                            </a>
+                            <a
+                                class="ex-card swiper-slide"
+                                href="https://slaidusha.ru/p/uedvvbmxmhaz#view=Fit"
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                <img
+                                    src="/l/v3/examples/newton.jpg"
+                                    alt="Обложка презентации «Законы Ньютона: ремень, торможение, ракета»"
+                                    loading="lazy"
+                                    width="960"
+                                    height="540"
+                                />
+                                <span class="ex-title">Законы Ньютона: ремень, торможение, ракета</span>
+                                <span class="ex-for">Презентация для учителя физики</span>
+                                <span class="ex-link">Смотреть презентацию →</span>
+                            </a>
+                            <a
+                                class="ex-card swiper-slide"
+                                href="https://slaidusha.ru/p/bccahhrbk3f4#view=Fit"
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                <img
+                                    src="/l/v3/examples/onboarding.jpg"
+                                    alt="Обложка презентации «Первая неделя в компании: правила и ожидания»"
+                                    loading="lazy"
+                                    width="960"
+                                    height="540"
+                                />
+                                <span class="ex-title">Первая неделя в компании: правила и ожидания</span>
+                                <span class="ex-for">Презентация для HR и руководителя</span>
+                                <span class="ex-link">Смотреть презентацию →</span>
+                            </a>
+                            <a
+                                class="ex-card swiper-slide"
                                 href="https://slaidusha.ru/p/xj61tml60akc#view=Fit"
                                 target="_blank"
                                 rel="noopener"
                             >
                                 <img
-                                    src="/l/v3/examples/photosynthesis.jpg"
+                                    src="/l/v3/examples/photosynthesis-v2.jpg"
                                     alt="Обложка презентации «Как работает фотосинтез»"
                                     loading="lazy"
                                     width="960"
-                                    height="538"
+                                    height="540"
                                 />
-                                <span class="ex-title"
-                                    >Как работает фотосинтез</span
-                                >
-                                <span class="ex-link"
-                                    >Смотреть презентацию →</span
-                                >
+                                <span class="ex-title">Как работает фотосинтез</span>
+                                <span class="ex-for">Презентация для урока биологии</span>
+                                <span class="ex-link">Смотреть презентацию →</span>
                             </a>
                             <a
-                                class="ex-card"
+                                class="ex-card swiper-slide"
                                 href="https://slaidusha.ru/p/fyz5qorytdqj#view=Fit"
                                 target="_blank"
                                 rel="noopener"
                             >
                                 <img
-                                    src="/l/v3/examples/sphynx.jpg"
+                                    src="/l/v3/examples/sphynx-v2.jpg"
                                     alt="Обложка презентации «Лысые коты: характер важнее внешности»"
                                     loading="lazy"
                                     width="960"
-                                    height="538"
+                                    height="540"
                                 />
-                                <span class="ex-title"
-                                    >Лысые коты: характер важнее внешности</span
-                                >
-                                <span class="ex-link"
-                                    >Смотреть презентацию →</span
-                                >
+                                <span class="ex-title">Лысые коты: характер важнее внешности</span>
+                                <span class="ex-for">Презентация для заводчика котов</span>
+                                <span class="ex-link">Смотреть презентацию →</span>
                             </a>
+                            </div>
                         </div>
+                        <div class="ex-pagination" aria-hidden="true"></div>
                     </div>
 
                     <div
@@ -2145,8 +2339,7 @@
                                         font-weight: 700;
                                         line-height: 1.35;
                                     "
-                                    >Скачиваешь в PDF или отправляешь
-                                    ссылку</span
+                                    >Скачиваешь в PDF или отправляешь ссылку</span
                                 >
                             </li>
                         </ol>
@@ -3698,6 +3891,26 @@
                         : 'Свернуть';
                 });
             })();
+        </script>
+        <script src="/l/v3/vendor/swiper.min.js" defer></script>
+        <script>
+            // Слайдер примеров: на телефоне карточка и край следующей,
+            // на планшете две, на компьютере три
+            window.addEventListener('DOMContentLoaded', function () {
+                if (!window.Swiper) return;
+                new Swiper('.ex-slider', {
+                    slidesPerView: 1.15,
+                    spaceBetween: 16,
+                    grabCursor: true,
+                    watchOverflow: true,
+                    navigation: { prevEl: '.ex-prev', nextEl: '.ex-next' },
+                    pagination: { el: '.ex-pagination', clickable: true },
+                    breakpoints: {
+                        640: { slidesPerView: 2.15, spaceBetween: 20 },
+                        1024: { slidesPerView: 3, slidesPerGroup: 3, spaceBetween: 20 },
+                    },
+                });
+            });
         </script>
     </body>
 </html>
