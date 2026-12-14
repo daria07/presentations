@@ -328,6 +328,54 @@ test('просьба не про текст не меняет слайды и н
         ->assertJson(['left' => 3]);
 });
 
+test('просьба про картинку из чата уходит художнику той же правкой', function () {
+    Queue::fake();
+    Http::fake(['gw.test/*' => editReply([
+        'slides' => [],
+        'nothing_done' => true,
+        'reply' => 'Передала художнику: сделаем обложку вечерней.',
+        'picture' => ['slide' => 0, 'action' => 'edit', 'request' => 'сделай вечер'],
+    ])]);
+
+    $presentation = editableDeck();
+    $edit = $presentation->aiEdits()->create([
+        'user_id' => $presentation->user_id, 'instruction' => 'сделай фото на обложке вечерним',
+        'source' => draftOf($presentation), 'status' => AiEdit::PENDING,
+    ]);
+
+    (new EditWithAi($edit))->handle();
+
+    expect($edit->refresh()->status)->toBe(AiEdit::PENDING)
+        ->and($edit->slide_index)->toBe(0);
+
+    Queue::assertPushed(RedrawImage::class, fn ($job) => $job->edit->id === $edit->id
+        && $job->edit->source['mode'] === 'edit'
+        && $job->edit->source['request'] === 'сделай вечер'
+        && $job->edit->source['path'] === 'presentations/1/images/cover.jpg'
+        && $job->edit->source['format'] === 'cover');
+});
+
+test('картинку туда, где ей негде встать, ИИ художнику не передаёт', function () {
+    Queue::fake();
+    Http::fake(['gw.test/*' => editReply([
+        'slides' => [],
+        'nothing_done' => true,
+        'note' => 'На этом слайде картинке негде встать.',
+        'picture' => ['slide' => 99, 'action' => 'draw', 'request' => 'маяк'],
+    ])]);
+
+    $presentation = editableDeck();
+    $edit = $presentation->aiEdits()->create([
+        'user_id' => $presentation->user_id, 'instruction' => 'добавь маяк',
+        'source' => draftOf($presentation), 'status' => AiEdit::PENDING,
+    ]);
+
+    (new EditWithAi($edit))->handle();
+
+    expect($edit->refresh()->status)->toBe(AiEdit::FAILED);
+    Queue::assertNothingPushed();
+});
+
 test('частые запросы к превью не съедают лимит частоты правок через ИИ', function () {
     Queue::fake();
     $presentation = editableDeck();
@@ -458,6 +506,72 @@ test('задача рисует картинку и отдаёт её в рез�
 
     expect($edit->refresh()->status)->toBe(AiEdit::DONE)
         ->and($edit->result['image'])->toBe(['path' => 'presentations/1/images/0-abc.jpg', 'scene' => 'маяк', 'side' => 'cover']);
+});
+
+test('поправить картинку через ИИ — тоже правка из лимита, правят нынешнюю', function () {
+    Queue::fake();
+    $presentation = editableDeck();
+    $outline = $presentation->outline;
+    $outline['slides'][1]['image'] = ['path' => 'presentations/1/images/1-old.jpg', 'scene' => 'маяк', 'side' => 'right'];
+    $presentation->update(['outline' => $outline]);
+
+    $this->actingAs($presentation->user)
+        ->postJson(route('presentations.ai-images.store', $presentation), [
+            'slide' => 1, 'mode' => 'edit', 'request' => 'сделай вечер', 'side' => 'right',
+        ])
+        ->assertStatus(202)
+        ->assertJson(['left' => 2, 'limit' => 3]);
+
+    Queue::assertPushed(RedrawImage::class, fn ($job) => $job->edit->source['mode'] === 'edit'
+        && $job->edit->source['request'] === 'сделай вечер'
+        && $job->edit->source['path'] === 'presentations/1/images/1-old.jpg'
+        && $job->edit->instruction === 'Поправить картинку: сделай вечер');
+});
+
+test('поправить картинку нельзя без просьбы и без картинки', function () {
+    Queue::fake();
+    $presentation = editableDeck();
+    $outline = $presentation->outline;
+    unset($outline['slides'][1]['image']);
+    $presentation->update(['outline' => $outline]);
+
+    $this->actingAs($presentation->user)
+        ->postJson(route('presentations.ai-images.store', $presentation), [
+            'slide' => 1, 'mode' => 'edit', 'request' => 'сделай вечер',
+        ])
+        ->assertStatus(422);
+
+    $this->actingAs($presentation->user)
+        ->postJson(route('presentations.ai-images.store', $presentation), [
+            'slide' => 1, 'mode' => 'edit', 'request' => '',
+        ])
+        ->assertStatus(422);
+
+    Queue::assertNothingPushed();
+});
+
+test('задача правит картинку и отдаёт новую в результат', function () {
+    $presentation = editableDeck();
+    $edit = $presentation->aiEdits()->create([
+        'user_id' => $presentation->user_id, 'instruction' => 'Поправить картинку: сделай вечер',
+        'slide_index' => 1, 'source' => [
+            'mode' => 'edit', 'request' => 'сделай вечер', 'path' => 'presentations/1/images/1-old.jpg',
+            'scene' => 'маяк', 'side' => 'left', 'format' => 'square',
+        ],
+        'status' => AiEdit::PENDING,
+    ]);
+
+    $illustrator = Mockery::mock(Illustrator::class);
+    $illustrator->shouldReceive('editOne')->once()
+        ->withArgs(fn ($p, $index, $path, $scene, $request, $format) => $index === 1
+            && $path === 'presentations/1/images/1-old.jpg' && $request === 'сделай вечер' && $format === 'square')
+        ->andReturn(['path' => 'presentations/1/images/1-new.jpg', 'scene' => 'маяк']);
+
+    (new RedrawImage($edit))->handle($illustrator);
+
+    expect($edit->refresh()->status)->toBe(AiEdit::DONE)
+        ->and($edit->reply)->toBe('Поправила картинку на слайде 2.')
+        ->and($edit->result['image'])->toBe(['path' => 'presentations/1/images/1-new.jpg', 'scene' => 'маяк', 'side' => 'left']);
 });
 
 test('чат: переписка с ответом ИИ, «вернуть как было» и «очистить»', function () {

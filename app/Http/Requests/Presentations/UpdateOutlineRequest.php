@@ -16,7 +16,7 @@ class UpdateOutlineRequest extends FormRequest
 {
     private const LAYOUTS = [
         'title', 'bullets', 'stats', 'timeline', 'quote',
-        'comparison', 'process', 'matrix', 'bignumber', 'chart', 'closing', 'sources',
+        'comparison', 'process', 'matrix', 'bignumber', 'chart', 'closing', 'sources', 'text',
     ];
 
     public function rules(): array
@@ -73,6 +73,8 @@ class UpdateOutlineRequest extends FormRequest
             'slides.*.heading' => [...$required, 'string', 'max:120'],
             'slides.*.subheading' => ['nullable', 'string', 'max:300'],
             'slides.*.notes' => ['nullable', 'string', 'max:1500'],
+            // Текстовый слайд: абзац под заголовком
+            'slides.*.body' => ['nullable', 'string', 'max:1500'],
             // Строка авторства на обложке: «Анна Петрова, 10 класс»
             'slides.*.author' => ['nullable', 'string', 'max:120'],
             // Надпись над выводом на итоговом слайде; null — «Итог», '' — без неё

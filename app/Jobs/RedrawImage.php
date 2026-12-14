@@ -35,6 +35,13 @@ class RedrawImage implements ShouldQueue
         $scene = trim((string) ($source['scene'] ?? ''));
         $format = in_array($source['format'] ?? null, ['cover', 'portrait'], true) ? (string) $source['format'] : 'square';
 
+        // Правка готовой картинки: «сделай вечер», «убери людей»
+        if (($source['mode'] ?? null) === 'edit') {
+            $this->editExisting($illustrator, $source, $scene, $format);
+
+            return;
+        }
+
         $path = $scene === '' ? null : $illustrator->drawOne(
             $edit->presentation()->firstOrFail(),
             (int) $edit->slide_index,
@@ -58,6 +65,46 @@ class RedrawImage implements ShouldQueue
                 'image' => [
                     'path' => $path,
                     'scene' => $scene,
+                    'side' => $source['side'] ?? 'right',
+                    ...($format === 'portrait' ? ['format' => 'portrait'] : []),
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $source  {mode: edit, path, request, scene, side, format}
+     */
+    private function editExisting(Illustrator $illustrator, array $source, string $scene, string $format): void
+    {
+        $edit = $this->edit;
+        $request = trim((string) ($source['request'] ?? ''));
+
+        $result = $request === '' ? null : $illustrator->editOne(
+            $edit->presentation()->firstOrFail(),
+            (int) $edit->slide_index,
+            (string) ($source['path'] ?? ''),
+            $scene,
+            $request,
+            $format,
+        );
+
+        if ($result === null) {
+            $edit->update([
+                'status' => AiEdit::FAILED,
+                'error' => 'Не получилось поправить картинку. Попробуйте описать иначе.',
+            ]);
+
+            return;
+        }
+
+        $edit->update([
+            'status' => AiEdit::DONE,
+            'reply' => 'Поправила картинку на слайде '.((int) $edit->slide_index + 1).'.',
+            'result' => [
+                'image' => [
+                    'path' => $result['path'],
+                    'scene' => $result['scene'],
                     'side' => $source['side'] ?? 'right',
                     ...($format === 'portrait' ? ['format' => 'portrait'] : []),
                 ],

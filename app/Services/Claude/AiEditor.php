@@ -36,7 +36,7 @@ class AiEditor
     /**
      * @param  array{title?: mixed, subtitle?: mixed, slides: array<int, mixed>}  $draft  черновик из редактора
      * @param  int|null  $slide  номер слайда; null — вся презентация
-     * @return array{title: string, subtitle: string|null, slides: list<array<string, mixed>>, note: string|null, reply: string|null}
+     * @return array{title: string, subtitle: string|null, slides: list<array<string, mixed>>, note: string|null, reply: string|null, picture?: array{slide: int, action: string, request: string}}
      */
     public function edit(Presentation $presentation, array $draft, string $instruction, ?int $slide = null): array
     {
@@ -66,7 +66,22 @@ class AiEditor
             'cost' => $result->cost,
         ]);
 
-        // Просьба целиком не про текст («поменяй картинку») — правки нет,
+        // Просьба про картинку слайда («сделай фото вечерним») — текст не
+        // трогаем, задача отдаст её художнику как правку картинки
+        $picture = self::picture($result->data['picture'] ?? null, $slides, $slide);
+
+        if ($picture !== null) {
+            return [
+                'title' => (string) ($draft['title'] ?? ''),
+                'subtitle' => isset($draft['subtitle']) && is_string($draft['subtitle']) ? $draft['subtitle'] : null,
+                'slides' => $slides,
+                'note' => null,
+                'reply' => ($reply = trim((string) ($result->data['reply'] ?? ''))) !== '' ? mb_substr($reply, 0, 400) : null,
+                'picture' => $picture,
+            ];
+        }
+
+        // Просьба целиком не про текст («поменяй шрифт») — правки нет,
         // и в счёт она не идёт: задача помечает её неудачной
         if (! empty($result->data['nothing_done'])) {
             $note = trim((string) ($result->data['note'] ?? ''));
@@ -108,13 +123,44 @@ class AiEditor
         return [
             'title' => mb_substr($slide === null && $title !== '' ? $title : (string) ($draft['title'] ?? ''), 0, 200),
             'subtitle' => isset($draft['subtitle']) && is_string($draft['subtitle']) ? $draft['subtitle'] : null,
-            'slides' => array_slice($next, 0, 30),
+            'slides' => array_slice($next, 0, 40),
             // Что из просьбы сделать нельзя — скажем человеку
             'note' => $note !== '' ? mb_substr($note, 0, 300) : null,
             // Для чата: что именно поменялось, одним-двумя предложениями
             'reply' => ($reply = trim((string) ($result->data['reply'] ?? ''))) !== '' ? mb_substr($reply, 0, 400) : null,
         ];
     }
+
+    /**
+     * Просьба про картинку из ответа модели: какой слайд, поправить
+     * нынешнюю (edit) или нарисовать новую (draw) и что именно.
+     * Слайд, где картинке негде встать, — не картинка, а null.
+     *
+     * @param  list<array<string, mixed>>  $slides
+     * @return array{slide: int, action: string, request: string}|null
+     */
+    private static function picture(mixed $raw, array $slides, ?int $only): ?array
+    {
+        if (! is_array($raw) || ! in_array($raw['action'] ?? null, ['edit', 'draw'], true)) {
+            return null;
+        }
+
+        $request = mb_substr(trim((string) ($raw['request'] ?? '')), 0, 500);
+        $index = $only ?? (is_numeric($raw['slide'] ?? null) ? (int) $raw['slide'] : -1);
+        $layout = $slides[$index]['layout'] ?? null;
+
+        if ($request === '' || ! in_array($layout, self::PICTURE_LAYOUTS, true)) {
+            return null;
+        }
+
+        // Править нечего — рисуем новую
+        $action = $raw['action'] === 'edit' && filled($slides[$index]['image']['path'] ?? null) ? 'edit' : 'draw';
+
+        return ['slide' => $index, 'action' => $action, 'request' => $request];
+    }
+
+    /** Где у слайда бывает картинка: как IMAGE_LAYOUTS в редакторе плюс обложка */
+    public const PICTURE_LAYOUTS = ['title', 'bullets', 'quote', 'bignumber', 'text'];
 
     /**
      * Слайд из ответа модели → слайд структуры: нормализуем как при
@@ -240,6 +286,8 @@ class AiEditor
         - заголовок слайда до 50 знаков, утверждает, а не называет;
         - bullets — от трёх до четырёх пунктов: title два-четыре слова,
           text одно предложение до 150 знаков;
+        - text — заголовок и связный текст в body, один-два абзаца до
+          600 знаков; когда просят «просто текст» или «абзацем»;
         - comparison — ровно два пункта, matrix — ровно четыре;
         - stats — от двух до четырёх чисел с подписями, bignumber — одно;
         - chart — только по настоящим числам, которые уже есть в
@@ -253,11 +301,22 @@ class AiEditor
         - notes — что докладчик скажет вслух, два-четыре предложения;
           поменялся текст слайда — поправь и notes.
 
-        Ты меняешь только текст и структуру слайдов. Картинки, цвета,
-        шрифты, тему и оформление ты менять не можешь. Если просьба
+        Картинки слайдов меняет художник, а ты передаёшь ему просьбу в
+        picture. Если просьба про картинку — поправить её («сделай фото
+        вечерним», «убери людей») или нарисовать новую («добавь картинку
+        с маяком», «другую картинку») — заполни picture: slide — номер n
+        слайда, action — edit, если править нынешнюю (поле picture у
+        слайда), или draw, если нарисовать новую; request — что сделать,
+        коротко и по-русски. Картинка бывает только у слайдов title,
+        bullets, quote, bignumber, text. Слайды при этом верни пустым списком
+        и nothing_done = true, а в reply одной фразой скажи, что передала
+        просьбу художнику. Если в одной просьбе и текст, и картинка —
+        сделай текст, а в note попроси написать про картинку отдельно.
+
+        Цвета, шрифты, тему и оформление ты менять не можешь. Если просьба
         целиком или частью про это — не трогай слайды ради неё и коротко
-        объясни в note, что это делается не так: картинку можно убрать в
-        редакторе, тему и цветовую гамму — выбрать справа от слайдов.
+        объясни в note, что это делается не так: тему и цветовую гамму —
+        выбрать справа от слайдов.
         Если в тексте менять нечего совсем — nothing_done = true и
         объяснение в note. Если всё сделано, note оставь пустым.
 
@@ -298,7 +357,12 @@ class AiEditor
                 'stats' => $s['stats'] ?? [],
                 'quote' => $s['quote'] ?? null,
                 'chart' => $s['chart'] ?? null,
+                'body' => ($s['layout'] ?? null) === 'text' ? ($s['body'] ?? '') : null,
                 'author' => $s['author'] ?? null,
+                // Что сейчас на картинке слайда — чтобы править её по просьбе
+                'picture' => filled($s['image']['path'] ?? null)
+                    ? (string) ($s['image']['scene'] ?? 'картинка есть')
+                    : null,
                 'marker' => in_array($s['layout'] ?? null, ['bullets', 'process', 'matrix'], true) ? ($s['marker'] ?? 'number') : null,
                 'notes' => $s['notes'] ?? null,
             ], fn ($v) => $v !== null && $v !== []);
@@ -335,6 +399,12 @@ class AiEditor
             ],
             ...$item['properties'],
         ];
+        // Текстовый слайд правке доступен, хотя генерация его не предлагает
+        $item['properties']['layout']['enum'][] = 'text';
+        $item['properties']['body'] = [
+            'type' => 'string',
+            'description' => 'Только у text: абзац под заголовком, до 600 знаков; абзацы — через пустую строку.',
+        ];
         $item['properties']['author'] = [
             'type' => 'string',
             'description' => 'Только у обложки (title): строка авторства под подзаголовком — имя, класс или должность, дата. Заполняй, только если человек просит указать автора; есть — возвращай как было; пустая строка — убрать.',
@@ -356,6 +426,16 @@ class AiEditor
                 'slides' => [
                     'type' => 'array',
                     'items' => $item,
+                ],
+                'picture' => [
+                    'type' => 'object',
+                    'description' => 'Только если просьба про картинку слайда: поправить нынешнюю или нарисовать новую. Иначе не заполняй.',
+                    'properties' => [
+                        'slide' => ['type' => 'integer', 'description' => 'Номер n слайда.'],
+                        'action' => ['type' => 'string', 'enum' => ['edit', 'draw']],
+                        'request' => ['type' => 'string', 'description' => 'Что сделать с картинкой, коротко.'],
+                    ],
+                    'required' => ['slide', 'action', 'request'],
                 ],
                 'nothing_done' => [
                     'type' => 'boolean',

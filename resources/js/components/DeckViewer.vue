@@ -1352,7 +1352,11 @@ function makeEditable(el: HTMLElement) {
         emit('edit', {
             slide: Number(slide),
             path,
-            value: (field.innerText ?? '').replace(/\s*\n\s*/g, ' '),
+            // Переносы строк живут только в тексте текстового слайда
+            value:
+                path === 'body'
+                    ? (field.innerText ?? '').replace(/\n{3,}/g, '\n\n')
+                    : (field.innerText ?? '').replace(/\s*\n\s*/g, ' '),
         });
     });
 
@@ -1361,8 +1365,11 @@ function makeEditable(el: HTMLElement) {
 
         if (!field.dataset?.edit) return;
 
-        // Перенос строки в тексте слайда не нужен: Enter и Esc — готово
-        if (event.key === 'Enter' || event.key === 'Escape') {
+        // Перенос строки нужен только в тексте текстового слайда (body),
+        // и там Enter — новая строка. В остальном Enter и Esc — готово
+        const multiline = field.dataset.edit === 'body';
+
+        if (event.key === 'Escape' || (event.key === 'Enter' && !multiline)) {
             event.preventDefault();
             field.blur();
         }

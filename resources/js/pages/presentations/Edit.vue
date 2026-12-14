@@ -79,6 +79,8 @@ type Slide = {
     chart?: ChartData | null;
     /** Строка авторства на обложке */
     author?: string | null;
+    /** Текстовый слайд: абзац под заголовком */
+    body?: string | null;
     /** Надпись над выводом на итоговом слайде: null — «Итог», '' — без неё */
     eyebrow?: string | null;
 };
@@ -1249,6 +1251,18 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                         <Input
                             v-model="slides[active].subheading"
                             placeholder="Необязательно"
+                        />
+                    </Field>
+
+                    <Field
+                        v-if="slides[active].layout === 'text'"
+                        label="Текст"
+                    >
+                        <Textarea
+                            v-model="slides[active].body"
+                            rows="6"
+                            maxlength="1500"
+                            placeholder="Абзац под заголовком. Новый абзац — через пустую строку"
                         />
                     </Field>
 

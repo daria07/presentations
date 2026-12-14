@@ -16,6 +16,7 @@ const emit = defineEmits<{ pick: [layout: string] }>();
 const HINTS: Record<string, string> = {
     title: 'Обложка или новый раздел',
     bullets: 'Три-четыре пункта',
+    text: 'Заголовок и абзац по центру',
     stats: 'Несколько чисел с подписями',
     bignumber: 'Одно главное число',
     timeline: 'События по годам',
@@ -46,12 +47,16 @@ const HINTS: Record<string, string> = {
                 fill="currentColor"
                 aria-hidden="true"
             >
-                <!-- Заголовок у всех, кроме обложки, цитаты, цифры и итога -->
+                <!-- Заголовок у всех, кроме обложки, цитаты, цифры, итога и текста -->
                 <g
                     v-if="
-                        !['title', 'quote', 'bignumber', 'closing'].includes(
-                            t.key,
-                        )
+                        ![
+                            'title',
+                            'quote',
+                            'bignumber',
+                            'closing',
+                            'text',
+                        ].includes(t.key)
                     "
                 >
                     <rect x="12" y="10" width="70" height="7" rx="2" />
@@ -82,6 +87,21 @@ const HINTS: Record<string, string> = {
                         height="3"
                         rx="1.5"
                         opacity=".35"
+                    />
+                </template>
+
+                <template v-else-if="t.key === 'text'">
+                    <rect x="40" y="18" width="80" height="8" rx="2" />
+                    <rect x="72" y="32" width="16" height="2" rx="1" />
+                    <rect
+                        v-for="i in 4"
+                        :key="i"
+                        :x="i === 4 ? 50 : 28"
+                        :y="40 + i * 8"
+                        :width="i === 4 ? 60 : 104"
+                        height="4"
+                        rx="2"
+                        opacity=".45"
                     />
                 </template>
 

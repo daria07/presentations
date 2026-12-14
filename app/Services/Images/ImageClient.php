@@ -302,6 +302,71 @@ class ImageClient
         return $results;
     }
 
+    /**
+     * Правка готовой картинки по просьбе: /v1/images/edits, картинка
+     * уходит вместе с запросом. Умеют не все шлюзы и не все модели —
+     * тогда null, и Illustrator рисует картинку заново по описанию.
+     * Async-шлюз (sozdai) правок не умеет вовсе.
+     *
+     * @return array{bytes: string, input: int, output: int}|null
+     */
+    public function edit(string $image, string $prompt, string $size): ?array
+    {
+        foreach (array_filter([config('services.images'), self::fallbackConfig()]) as $config) {
+            if (($config['api'] ?? 'openai') === 'async') {
+                continue;
+            }
+
+            try {
+                $response = Http::withToken((string) $config['key'])
+                    ->timeout(150)
+                    ->connectTimeout(20)
+                    ->attach('image', $image, 'image.jpg', ['Content-Type' => 'image/jpeg'])
+                    ->post($config['base_url'].'/v1/images/edits', [
+                        'model' => $config['model'],
+                        'prompt' => $prompt,
+                        'size' => $size,
+                        'quality' => $config['quality'],
+                        'n' => 1,
+                    ]);
+            } catch (Throwable $e) {
+                Log::warning('Правка картинки: соединение оборвалось', ['error' => $e->getMessage()]);
+
+                continue;
+            }
+
+            if ($response->failed()) {
+                Log::warning('Правка картинки: шлюз отказал', [
+                    'model' => $config['model'],
+                    'status' => $response->status(),
+                    'body' => mb_substr($response->body(), 0, 500),
+                ]);
+
+                continue;
+            }
+
+            $result = self::result($response);
+            $bytes = is_string($result['b64'])
+                ? base64_decode($result['b64'], true)
+                : ($result['url'] !== null ? self::download($result['url']) : false);
+
+            if ($result['error'] === null && is_string($bytes) && $bytes !== '') {
+                return [
+                    'bytes' => $bytes,
+                    'input' => (int) ($result['usage']['input_tokens'] ?? 0),
+                    'output' => (int) ($result['usage']['output_tokens'] ?? 0),
+                ];
+            }
+
+            Log::warning('Правка картинки: в ответе нет изображения', [
+                'model' => $config['model'],
+                'body' => mb_substr($response->body(), 0, 300),
+            ]);
+        }
+
+        return null;
+    }
+
     /** Как часто спрашивать о готовности задачи, секунд */
     private const POLL_EVERY = 3;
 

@@ -22,6 +22,9 @@ class PresentationPlanner
     private const LAYOUTS = [
         'title', 'bullets', 'stats', 'timeline', 'quote',
         'comparison', 'process', 'matrix', 'bignumber', 'chart', 'closing',
+        // Текстовый слайд генерация не предлагает (его нет в Schemas::outline),
+        // но правка через ИИ его сохраняет
+        'text',
     ];
 
     /** Сырой ответ последнего вызова — для отладки */
@@ -674,6 +677,7 @@ class PresentationPlanner
                 'author' => (string) ($quote['author'] ?? ''),
             ] : null,
             'chart' => $chart,
+            ...($layout === 'text' ? ['body' => mb_substr(trim((string) ($slide['body'] ?? '')), 0, 1500)] : []),
             'notes' => $slide['notes'] ?? null,
             // Подсказки для картинок; Illustrations::plan превратит их
             // в поле image и уберёт

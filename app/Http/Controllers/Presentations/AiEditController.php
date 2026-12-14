@@ -93,6 +93,8 @@ class AiEditController extends Controller
 
         return response()->json([
             'status' => $aiEdit->status,
+            // Какому слайду картинка, если правка — про картинку
+            'slide' => $aiEdit->slide_index,
             'result' => $aiEdit->status === AiEdit::DONE ? $aiEdit->result : null,
             'error' => $aiEdit->error,
             'reply' => $aiEdit->reply,
@@ -112,7 +114,10 @@ class AiEditController extends Controller
         $this->expireStale($presentation);
 
         $data = $request->validate([
-            'slide' => ['required', 'integer', 'min:0', 'max:29'],
+            'slide' => ['required', 'integer', 'min:0', 'max:39'],
+            // draw — нарисовать новую, edit — поправить нынешнюю по просьбе
+            'mode' => ['nullable', 'string', 'in:draw,edit'],
+            'request' => ['nullable', 'string', 'max:500'],
             'scene' => ['nullable', 'string', 'max:500'],
             'previous' => ['nullable', 'string', 'max:2000'],
             'heading' => ['nullable', 'string', 'max:300'],
@@ -120,11 +125,25 @@ class AiEditController extends Controller
             'format' => ['nullable', 'string', 'in:square,portrait'],
         ]);
 
+        $editing = ($data['mode'] ?? 'draw') === 'edit';
+        $wish = trim((string) ($data['request'] ?? ''));
+        // Что сейчас на картинке слайда: её и правим
+        $current = $presentation->outline['slides'][(int) $data['slide']]['image'] ?? null;
+        $currentPath = is_array($current) ? (string) ($current['path'] ?? '') : '';
+
+        if ($editing && $wish === '') {
+            return response()->json(['message' => 'Напишите, что поменять на картинке.'], 422);
+        }
+
+        if ($editing && $currentPath === '') {
+            return response()->json(['message' => 'На слайде нет картинки — её можно нарисовать заново.'], 422);
+        }
+
         $scene = trim((string) ($data['scene'] ?? ''))
             ?: trim((string) ($data['previous'] ?? ''))
             ?: trim((string) ($data['heading'] ?? ''));
 
-        if ($scene === '') {
+        if ($scene === '' && ! $editing) {
             return response()->json(['message' => 'Опишите, что нарисовать.'], 422);
         }
 
@@ -145,9 +164,10 @@ class AiEditController extends Controller
 
         $edit = $presentation->aiEdits()->create([
             'user_id' => $request->user()->id,
-            'instruction' => 'Картинка: '.$scene,
+            'instruction' => $editing ? 'Поправить картинку: '.$wish : 'Картинка: '.$scene,
             'slide_index' => (int) $data['slide'],
             'source' => [
+                ...($editing ? ['mode' => 'edit', 'request' => $wish, 'path' => $currentPath] : []),
                 'scene' => $scene,
                 'side' => $side,
                 // Обложка и фон — во весь слайд, горизонталь

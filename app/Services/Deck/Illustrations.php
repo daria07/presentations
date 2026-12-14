@@ -27,7 +27,7 @@ namespace App\Services\Deck;
 final class Illustrations
 {
     /** Вёрстки, в которых картинка занимает половину слайда */
-    public const LAYOUTS = ['bullets', 'quote', 'bignumber'];
+    public const LAYOUTS = ['bullets', 'quote', 'bignumber', 'text'];
 
     /** Больше пунктов в половину слайда не помещается */
     public const MAX_BULLETS = 3;

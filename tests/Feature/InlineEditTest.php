@@ -53,6 +53,35 @@ test('превью черновика помечает тексты и номе�
         ->toContain('data-edit="quote.author"');
 });
 
+test('текстовый слайд: заголовок и абзац, правится на месте, принимает картинку', function () {
+    Queue::fake();
+    $presentation = inlineDeck();
+    $slides = [
+        ['layout' => 'title', 'heading' => 'Пётр I'],
+        ['layout' => 'text', 'heading' => 'Главное', 'body' => "Первый абзац.\n\nВторой абзац."],
+    ];
+
+    $html = $this->actingAs($presentation->user)
+        ->post(route('presentations.preview', $presentation), ['title' => 'Пётр I', 'slides' => $slides])
+        ->assertOk()
+        ->getContent();
+
+    expect($html)
+        ->toContain('slide--text')
+        ->toContain('data-edit="body"')
+        ->toContain('Второй абзац.')
+        ->toMatch('/data-n="1"[^>]*data-can-image="1"/');
+
+    // И сохраняется: тип и текст проходят проверку структуры
+    $this->actingAs($presentation->user)
+        ->putJson(route('presentations.outline', $presentation), [
+            'title' => 'Пётр I', 'subtitle' => null, 'slides' => $slides,
+        ])
+        ->assertOk();
+
+    expect($presentation->refresh()->outline['slides'][1]['body'])->toBe("Первый абзац.\n\nВторой абзац.");
+});
+
 test('в показе и PDF пометок нет', function () {
     $html = app(DeckRenderer::class)->html(inlineDeck(), forScreen: true);
 

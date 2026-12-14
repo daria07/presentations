@@ -940,6 +940,7 @@ class PresentationController extends Controller
         return [
             ['key' => 'title', 'name' => 'Титульный'],
             ['key' => 'bullets', 'name' => 'Пункты'],
+            ['key' => 'text', 'name' => 'Текст'],
             ['key' => 'stats', 'name' => 'Числа'],
             ['key' => 'bignumber', 'name' => 'Крупная цифра'],
             ['key' => 'timeline', 'name' => 'Хронология'],

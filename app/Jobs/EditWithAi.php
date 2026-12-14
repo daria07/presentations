@@ -57,12 +57,45 @@ class EditWithAi implements ShouldQueue
             return;
         }
 
+        // Просьба про картинку — та же правка уходит художнику: в счёт
+        // идёт один раз, страница ждёт её по тому же номеру
+        if (isset($result['picture'])) {
+            $this->toPicture($result['picture'], (array) ($source['slides'] ?? []), $result['reply']);
+
+            return;
+        }
+
         $edit->update([
             'status' => AiEdit::DONE,
             'result' => $result,
             // Ответ в чате: что сделал ИИ, и чего сделать не смог
             'reply' => trim(($result['reply'] ?? '').' '.($result['note'] ?? '')) ?: 'Готово.',
         ]);
+    }
+
+    /**
+     * @param  array{slide: int, action: string, request: string}  $picture
+     * @param  array<int, mixed>  $slides  черновик, по которому правили
+     */
+    private function toPicture(array $picture, array $slides, ?string $reply): void
+    {
+        $slide = (array) (array_values($slides)[$picture['slide']] ?? []);
+        $image = (array) ($slide['image'] ?? []);
+        $cover = ($slide['layout'] ?? null) === 'title' || ($image['side'] ?? null) === 'background';
+        $editing = $picture['action'] === 'edit' && filled($image['path'] ?? null);
+
+        $this->edit->update([
+            'slide_index' => $picture['slide'],
+            'reply' => $reply,
+            'source' => [
+                ...($editing ? ['mode' => 'edit', 'request' => $picture['request'], 'path' => $image['path']] : []),
+                'scene' => $editing ? (string) ($image['scene'] ?? '') : $picture['request'],
+                'side' => ($slide['layout'] ?? null) === 'title' ? 'cover' : ($image['side'] ?? 'right'),
+                'format' => $cover ? 'cover' : (($image['format'] ?? null) === 'portrait' ? 'portrait' : 'square'),
+            ],
+        ]);
+
+        RedrawImage::dispatch($this->edit);
     }
 
     public function failed(Throwable $e): void

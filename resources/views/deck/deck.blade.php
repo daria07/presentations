@@ -1021,6 +1021,28 @@
         opacity: .1;
     }
 
+    /* ---------- text: заголовок и абзац по центру ---------- */
+
+    .slide--text { justify-content: center; }
+    .text-slide {
+        flex: 1; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; text-align: center;
+        padding: 0 8%;
+    }
+    .text-slide h2 { max-width: 100%; }
+    /* Заголовок по центру: без линейки во всю ширину, черта темы — под ним
+       по центру, обычным блоком (её размер и цвет задаёт тема) */
+    .text-slide .head { border-bottom: 0; padding-bottom: 0; margin-bottom: 7mm; }
+    .text-slide .head::after { position: static; display: block; margin: 7mm auto 0; }
+    .text-body {
+        font-size: 15pt; line-height: 1.55; color: var(--ink);
+        max-width: 100%; white-space: pre-line; text-wrap: pretty;
+    }
+    .text-body--long { font-size: 13pt; }
+    .slide.slide--image-right .text-slide, .slide.slide--image-left .text-slide { padding: 0; }
+    .slide.slide--image-right .text-body, .slide.slide--image-left .text-body { font-size: 13pt; }
+    .slide.slide--image-right .text-body--long, .slide.slide--image-left .text-body--long { font-size: 11.5pt; }
+
     /* ---------- quote ---------- */
 
 
@@ -1141,7 +1163,7 @@
     )->render())
     @if ($editable)
         {{-- data-list — какой список на слайде пополняет кнопка «+» --}}
-        @php($slideHtml = preg_replace('/<div class="slide\b/', '<div data-n="'.(int) ($slide['_n'] ?? $i).'" data-list="'.\App\Services\Deck\DeckRenderer::listOf((string) $slide['layout']).'" data-max="'.\App\Services\Deck\DeckRenderer::listMax((string) $slide['layout']).'" data-can-image="'.(in_array($slide['layout'], ['bullets', 'quote', 'bignumber', 'title'], true) && blank($slide['image']['src'] ?? null) ? '1' : '').'" class="slide', $slideHtml, 1) ?? $slideHtml)
+        @php($slideHtml = preg_replace('/<div class="slide\b/', '<div data-n="'.(int) ($slide['_n'] ?? $i).'" data-list="'.\App\Services\Deck\DeckRenderer::listOf((string) $slide['layout']).'" data-max="'.\App\Services\Deck\DeckRenderer::listMax((string) $slide['layout']).'" data-can-image="'.(in_array($slide['layout'], ['bullets', 'quote', 'bignumber', 'title', 'text'], true) && blank($slide['image']['src'] ?? null) ? '1' : '').'" class="slide', $slideHtml, 1) ?? $slideHtml)
     @endif
     {{-- Свой цвет фона слайда: цвета текста подстраиваются под него --}}
     @php($slideHtml = \App\Services\Deck\DeckRenderer::withBackground($slideHtml, $slide['background'] ?? null))

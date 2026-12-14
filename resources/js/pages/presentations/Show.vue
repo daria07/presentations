@@ -144,6 +144,8 @@ type OutlineSlide = {
     hidden?: boolean;
     /** Маркеры пунктов: значки, номера или точки */
     marker?: string | null;
+    /** Текстовый слайд: абзац под заголовком */
+    body?: string | null;
     [key: string]: unknown;
 };
 
@@ -922,7 +924,9 @@ function onItems(change: {
 
 const imageSlide = ref<number | null>(null);
 const imageScene = ref('');
-const imageBusy = ref<'upload' | 'draw' | null>(null);
+const imageBusy = ref<'upload' | 'draw' | 'edit' | null>(null);
+/* Что поменять на нынешней картинке: «сделай вечер», «убери людей» */
+const imageRequest = ref('');
 const imageError = ref<string | null>(null);
 const imageInput = ref<HTMLInputElement | null>(null);
 let imageTimer: number | undefined;
@@ -944,6 +948,7 @@ function openImage(slide: number, side: string | null = null) {
     imagePendingSide.value = side;
     imageSlide.value = slide;
     imageScene.value = '';
+    imageRequest.value = '';
     imageError.value = null;
 }
 
@@ -979,7 +984,7 @@ function putImage(index: number, image: SlideImage) {
 
 /* ---------- Меню слайда: расположение картинки и фон ---------- */
 
-const IMAGE_LAYOUTS = ['bullets', 'quote', 'bignumber'];
+const IMAGE_LAYOUTS = ['bullets', 'quote', 'bignumber', 'text'];
 
 const POSITIONS = [
     { key: 'none', label: 'Без картинки' },
@@ -1362,6 +1367,13 @@ function aiOnSlide(text: string) {
     void askAi(text, index);
 }
 
+/* Картинка уже есть — кнопка ведёт к её правке через ИИ, а не к новой */
+const aiMenuHasImage = computed(() => {
+    const index = aiMenu.value?.slide;
+
+    return index !== undefined && !!draft.value?.slides?.[index]?.image?.path;
+});
+
 function aiQuick(item: { text?: string; image?: boolean; fill?: boolean }) {
     const index = aiMenu.value?.slide;
 
@@ -1509,10 +1521,29 @@ function setLayout(slide: OutlineSlide | null | undefined, layout: string) {
     const bullets = (slide.bullets ?? []).filter((b) => b.title || b.text);
     const stats = (slide.stats ?? []).filter((s) => s.value || s.label);
 
+    // Абзацы текстового слайда — в пункты, по одному на абзац
+    const paragraphs = String(slide.body ?? '')
+        .split(/\n\s*\n/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+
     if (BULLET_LIKE.includes(layout) && !bullets.length) {
         slide.bullets = stats.length
             ? stats.map((s) => ({ title: s.value, text: s.label }))
-            : [{ title: '', text: '' }];
+            : paragraphs.length
+              ? paragraphs.slice(0, 6).map((p) => ({ title: '', text: p }))
+              : [{ title: '', text: '' }];
+    }
+
+    // В текст — пункты абзацами («Заголовок. Текст»), иначе подзаголовок
+    if (layout === 'text' && !String(slide.body ?? '').trim()) {
+        slide.body =
+            bullets
+                .map((b) => [b.title, b.text].filter(Boolean).join('. '))
+                .join('\n\n') ||
+            stats.map((s) => `${s.value} — ${s.label}`).join('\n') ||
+            slide.subheading ||
+            '';
     }
 
     if (STAT_LIKE.includes(layout) && !stats.length) {
@@ -1682,6 +1713,7 @@ function addSlide(layout: string) {
         stats: empty(NEW_STATS[layout] ?? 0, () => ({ value: '', label: '' })),
         // Автора на слайде видно, только когда он заполнен — иначе вписать негде
         quote: layout === 'quote' ? { text: '', author: 'Автор цитаты' } : null,
+        ...(layout === 'text' ? { body: '' } : {}),
         chart:
             layout === 'chart'
                 ? ({
@@ -1898,16 +1930,29 @@ async function uploadImage(event: Event) {
     }
 }
 
-async function drawImage() {
+/*
+   ИИ и картинка: draw — нарисовать новую, edit — поправить нынешнюю
+   по просьбе. И то и другое — одна ИИ-правка из того же лимита
+*/
+async function drawImage(mode: 'draw' | 'edit' = 'draw') {
     const index = imageSlide.value;
     const slide = imageTarget.value;
 
     if (index === null || !slide || aiLeft.value < 1) return;
 
-    imageBusy.value = 'draw';
+    if (mode === 'edit' && !imageRequest.value.trim()) {
+        imageError.value = 'Напишите, что поменять на картинке.';
+
+        return;
+    }
+
+    imageBusy.value = mode;
     imageError.value = null;
 
     try {
+        // Правят картинку, сохранённую на сервере: несохранённое — сначала туда
+        if (mode === 'edit' && dirty.value) await save();
+
         const response = await fetch(
             `/presentations/${current.value.id}/ai-images`,
             {
@@ -1920,7 +1965,12 @@ async function drawImage() {
                 },
                 body: JSON.stringify({
                     slide: index,
-                    scene: imageScene.value.trim() || null,
+                    mode,
+                    request: mode === 'edit' ? imageRequest.value.trim() : null,
+                    scene:
+                        mode === 'edit'
+                            ? null
+                            : imageScene.value.trim() || null,
                     // Без описания — по прежней сцене, а её нет — по заголовку
                     previous: slide.image?.own
                         ? null
@@ -2328,7 +2378,8 @@ const aiLimit = computed(() => props.aiEdits?.limit ?? 0);
 let aiTimer: number | undefined;
 
 const AI_POLL_MS = 2500;
-const AI_POLL_LIMIT_MS = 4 * 60 * 1000;
+// Просьба про картинку — сначала ответ ИИ, потом рисование: до 6 минут
+const AI_POLL_LIMIT_MS = 7 * 60 * 1000;
 
 onBeforeUnmount(() => window.clearTimeout(aiTimer));
 
@@ -2399,9 +2450,29 @@ async function askAi(text?: string, slideIndex?: number) {
 /* Результат правки — на слайды и сразу в сохранение: не понравился — «Отменить» */
 async function applyAiResult(
     id: number,
-    result: { title?: string; slides?: OutlineSlide[]; note?: string | null },
+    result: {
+        title?: string;
+        slides?: OutlineSlide[];
+        note?: string | null;
+        image?: SlideImage;
+    },
+    slide: number | null = null,
 ) {
-    if (!draft.value || !result.slides) return;
+    if (!draft.value) return;
+
+    // Просьбу про картинку ИИ передал художнику — в ответе новая картинка
+    if (result.image) {
+        if (slide === null) return;
+
+        putImage(slide, result.image);
+        aiDone.value = true;
+        await save(true, false, id);
+        void loadChat();
+
+        return;
+    }
+
+    if (!result.slides) return;
 
     draft.value = {
         ...draft.value,
@@ -2477,7 +2548,7 @@ function pollAi(id: number, startedAt: number) {
             }
 
             aiInstruction.value = '';
-            await applyAiResult(id, body.result);
+            await applyAiResult(id, body.result, body.slide ?? null);
         } catch {
             pollAi(id, startedAt);
         }
@@ -3709,7 +3780,11 @@ async function copyShare() {
                                 @click="aiQuick(item)"
                             >
                                 <component :is="item.icon" class="size-4" />
-                                {{ item.label }}
+                                {{
+                                    'image' in item && aiMenuHasImage
+                                        ? 'Изменить картинку'
+                                        : item.label
+                                }}
                             </button>
                         </div>
 
@@ -4235,9 +4310,9 @@ async function copyShare() {
                                 }}
                             </DialogTitle>
                             <DialogDescription>
-                                Загрузите свою или попросите ИИ нарисовать новую
-                                в стиле презентации. Не понравится — отмените
-                                стрелкой.
+                                Загрузите свою, попросите ИИ поправить эту или
+                                нарисовать новую в стиле презентации. Не
+                                понравится — отмените стрелкой.
                             </DialogDescription>
                         </DialogHeader>
 
@@ -4265,8 +4340,53 @@ async function copyShare() {
                                 JPG, PNG или WebP до 10 МБ
                             </p>
 
+                            <!-- Поправить нынешнюю картинку: та же ИИ-правка -->
+                            <div
+                                v-if="imageHas"
+                                class="border-rule space-y-2 border-t pt-4"
+                            >
+                                <p class="text-sm font-medium">
+                                    Изменить эту картинку через ИИ
+                                </p>
+                                <Input
+                                    v-model="imageRequest"
+                                    maxlength="500"
+                                    :disabled="imageBusy !== null"
+                                    placeholder="Что поменять: «сделай вечер», «убери людей»"
+                                    @keydown.enter.prevent="drawImage('edit')"
+                                />
+                                <p class="text-muted-foreground text-xs">
+                                    Остальное на картинке останется как было.
+                                    Это одна ИИ-правка: осталось {{ aiLeft }} из
+                                    {{ aiLimit }}.
+                                </p>
+                                <Button
+                                    class="w-full"
+                                    :disabled="
+                                        imageBusy !== null ||
+                                        aiLeft < 1 ||
+                                        !imageRequest.trim()
+                                    "
+                                    @click="drawImage('edit')"
+                                >
+                                    <Spinner v-if="imageBusy === 'edit'" />
+                                    <Sparkles v-else class="size-4" />
+                                    {{
+                                        imageBusy === 'edit'
+                                            ? 'Меняем… до минуты'
+                                            : 'Изменить картинку'
+                                    }}
+                                </Button>
+                            </div>
+
                             <div class="border-rule space-y-2 border-t pt-4">
-                                <p class="text-sm font-medium">Нарисовать ИИ</p>
+                                <p class="text-sm font-medium">
+                                    {{
+                                        imageHas
+                                            ? 'Или нарисовать новую'
+                                            : 'Нарисовать ИИ'
+                                    }}
+                                </p>
                                 <Input
                                     v-model="imageScene"
                                     maxlength="500"
@@ -4281,7 +4401,7 @@ async function copyShare() {
                                 <Button
                                     class="w-full"
                                     :disabled="imageBusy !== null || aiLeft < 1"
-                                    @click="drawImage"
+                                    @click="drawImage('draw')"
                                 >
                                     <Spinner v-if="imageBusy === 'draw'" />
                                     <Sparkles v-else class="size-4" />

@@ -247,6 +247,47 @@ class Illustrator
         return $result === null ? null : $this->store($presentation, $index, $result);
     }
 
+    /**
+     * Правка готовой картинки слайда по просьбе («сделай вечер»,
+     * «убери машину»): исходник уходит модели вместе с просьбой, всё
+     * остальное на картинке должно остаться как было. Шлюз правки
+     * не умеет — рисуем заново по прежней сцене с учётом просьбы.
+     *
+     * @param  string  $format  cover | square | portrait
+     * @return array{path: string, scene: string}|null
+     */
+    public function editOne(Presentation $presentation, int $index, string $path, string $scene, string $request, string $format): ?array
+    {
+        $disk = Storage::disk(config('deck.disk'));
+        $size = match ($format) {
+            'cover' => self::SIZE_COVER,
+            'portrait' => self::SIZE_PORTRAIT,
+            default => self::SIZE_HALF,
+        };
+
+        $original = $disk->exists($path) ? $disk->get($path) : null;
+
+        if (is_string($original) && $original !== '') {
+            $result = $this->client->edit(
+                $original,
+                'Edit this image: '.trim($request, ' .').'. '
+                    .'Keep everything else exactly as it is: the composition, framing, style, colors and lighting, '
+                    .'unless the request asks to change them. No text, letters, logos or watermarks.',
+                $size,
+            );
+
+            if ($result !== null) {
+                return ['path' => $this->store($presentation, $index, $result), 'scene' => $scene];
+            }
+        }
+
+        // Правка не вышла — новая картинка по прежней сцене и просьбе
+        $merged = trim($scene === '' ? $request : $scene.'. Changes: '.$request);
+        $drawn = $this->drawOne($presentation, $index, $merged, $format);
+
+        return $drawn === null ? null : ['path' => $drawn, 'scene' => $merged];
+    }
+
     /** Стиль картинок по теме оформления */
     private function style(Presentation $presentation): string
     {
