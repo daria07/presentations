@@ -225,6 +225,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('status');
 
         // Редактировать, скачать и речь — после регистрации
+        // TODO(старый редактор): со страницы презентации сюда больше не ведут
+        // (Show.vue, SHOW_OLD_EDITOR). Не понадобится — удалить вместе с Edit.vue
         Route::get('{presentation}/edit', [PresentationController::class, 'edit'])->middleware('real')->name('edit');
         Route::put('{presentation}/outline', [PresentationController::class, 'updateOutline'])
             ->middleware(['real', 'throttle:60,1,outline:'])

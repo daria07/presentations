@@ -51,6 +51,17 @@ final class StreamReader
     }
 
     /**
+     * Шлюз иногда режет русскую букву пополам на стыке кусков потока и
+     * сам заменяет половинки знаком «�» (U+FFFD): в ответе выходило
+     * «не менял��». Букву уже не вернуть, но и мусор в тексте ни к чему —
+     * убираем знак, и сырой, и записанный в JSON как \ufffd.
+     */
+    public static function withoutBroken(string $text): string
+    {
+        return str_ireplace(["\u{FFFD}", '\\ufffd'], '', $text);
+    }
+
+    /**
      * @param  array<string, mixed>  $body
      * @param  array<int, string>  $partialJson
      */
@@ -89,7 +100,7 @@ final class StreamReader
                 $delta = $payload['delta'] ?? [];
 
                 if (($delta['type'] ?? null) === 'text_delta') {
-                    $body['content'][$index]['text'] = ($body['content'][$index]['text'] ?? '').($delta['text'] ?? '');
+                    $body['content'][$index]['text'] = ($body['content'][$index]['text'] ?? '').self::withoutBroken((string) ($delta['text'] ?? ''));
                 } elseif (($delta['type'] ?? null) === 'input_json_delta') {
                     $partialJson[$index] = ($partialJson[$index] ?? '').($delta['partial_json'] ?? '');
                 }
@@ -97,7 +108,7 @@ final class StreamReader
 
             case 'content_block_stop':
                 if (($body['content'][$index]['type'] ?? null) === 'tool_use' && ($partialJson[$index] ?? '') !== '') {
-                    $input = json_decode($partialJson[$index], true);
+                    $input = json_decode(self::withoutBroken($partialJson[$index]), true);
                     // Оборванный JSON оставляем строкой — findToolInput
                     // его не примет, и сработает обычная вторая попытка
                     $body['content'][$index]['input'] = is_array($input) ? $input : $partialJson[$index];

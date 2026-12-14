@@ -21,6 +21,7 @@ import type { TemplateCard } from '@/components/TemplateCover.vue';
 import {
     Check,
     CheckCircle2,
+    ChevronDown,
     ChevronLeft,
     Ellipsis,
     Download,
@@ -89,6 +90,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { SelectNative } from '@/components/ui/select-native';
+import { Textarea } from '@/components/ui/textarea';
 import { Spinner } from '@/components/ui/spinner';
 import {
     Tooltip,
@@ -146,6 +148,8 @@ type OutlineSlide = {
     marker?: string | null;
     /** Текстовый слайд: абзац под заголовком */
     body?: string | null;
+    /** Что докладчик говорит на этом слайде */
+    notes?: string | null;
     [key: string]: unknown;
 };
 
@@ -626,6 +630,96 @@ function toggleSources(visible: boolean) {
         .catch(() => router.reload());
 }
 
+/* ---------- Речь докладчика под слайдом ---------- */
+
+/*
+   Заметки докладчика к текущему слайду — полем под слайдом. Показывать
+   ли поле — выбор человека в этом браузере, а не свойство презентации:
+   в файл и в показ заметки не попадают в любом случае.
+*/
+const NOTES_KEY = 'slaidusha:speaker-notes';
+const notesOpen = ref(false);
+
+onMounted(() => {
+    try {
+        notesOpen.value = window.localStorage.getItem(NOTES_KEY) === '1';
+    } catch {
+        // Хранилище недоступно (приватный режим) — просто не помним выбор
+    }
+});
+
+function toggleNotes(on: boolean) {
+    notesOpen.value = on;
+
+    try {
+        window.localStorage.setItem(NOTES_KEY, on ? '1' : '0');
+    } catch {
+        // См. выше
+    }
+}
+
+const notesSlide = computed(() => {
+    const index = visible.value[viewIndex.value];
+
+    return index === undefined ? null : (draft.value?.slides?.[index] ?? null);
+});
+
+function setNotes(value: string) {
+    if (!notesSlide.value) return;
+
+    notesSlide.value.notes = value === '' ? null : value;
+    changed();
+}
+
+/* Примерно сколько говорить: 130 слов в минуту — спокойный темп доклада */
+const wordsIn = (text: string | null | undefined) =>
+    String(text ?? '')
+        .split(/\s+/)
+        .filter(Boolean).length;
+
+function speakTime(words: number): string {
+    if (!words) return '';
+
+    const seconds = Math.max(5, Math.round(((words / 130) * 60) / 5) * 5);
+
+    if (seconds < 60) return `≈ ${seconds} сек`;
+
+    const minutes = Math.round(seconds / 60);
+
+    return `≈ ${minutes} мин`;
+}
+
+const notesTime = computed(() => speakTime(wordsIn(notesSlide.value?.notes)));
+
+/* Весь доклад: речь всех видимых слайдов */
+const notesTotal = computed(() =>
+    speakTime(
+        visible.value.reduce(
+            (sum, i) => sum + wordsIn(draft.value?.slides?.[i]?.notes),
+            0,
+        ),
+    ),
+);
+
+/* «Написать с ИИ»: пустое поле — пишет, заполненное — переписывает
+   по пожеланию. Обычная ИИ-правка этого слайда: тот же лимит и чат */
+const notesWish = ref('');
+
+function writeNotes() {
+    const index = visible.value[viewIndex.value];
+
+    if (index === undefined) return;
+
+    const wish = notesWish.value.trim();
+    const empty = !String(notesSlide.value?.notes ?? '').trim();
+    const instruction = empty
+        ? `Речь докладчика: напиши, что сказать на этом слайде${wish ? `. Пожелание: ${wish}` : ''}`
+        : `Речь докладчика: перепиши${wish ? ` — ${wish}` : ''}`;
+
+    notesWish.value = '';
+    void askAi(instruction, index);
+}
+
 /* ---------- Пробная версия ---------- */
 
 /*
@@ -664,6 +758,15 @@ const hasCredits = computed(() => Number(page.props.auth?.credits ?? 0) > 0);
 const isGuest = computed(() => Boolean(page.props.auth?.isGuest));
 
 /* ---------- Правка прямо на странице ---------- */
+
+/*
+   TODO(старый редактор): кнопки «Редактировать» на страницу /edit скрыты —
+   всё правится прямо здесь. Пробежаться по TODO с этой пометкой: если
+   старый редактор так и не понадобится, удалить его совсем — Edit.vue,
+   маршрут presentations.edit, PresentationController::edit и editUrl
+   (на editUrl пока держится canEdit ниже — заменить на свой флаг).
+*/
+const SHOW_OLD_EDITOR = false;
 
 /*
    Большинство не замечает кнопку «Редактировать», поэтому править
@@ -3069,7 +3172,7 @@ async function copyShare() {
                     class="hidden flex-wrap justify-end gap-2 sm:flex"
                 >
                     <Button
-                        v-if="current.editUrl"
+                        v-if="SHOW_OLD_EDITOR && current.editUrl"
                         variant="outline"
                         size="sm"
                         as-child
@@ -3167,7 +3270,7 @@ async function copyShare() {
                         Чат с ИИ
                     </Button>
                     <Button
-                        v-if="current.editUrl"
+                        v-if="SHOW_OLD_EDITOR && current.editUrl"
                         variant="outline"
                         size="sm"
                         as-child
@@ -3257,7 +3360,10 @@ async function copyShare() {
                         class="w-[calc(100vw-2rem)] max-w-xs sm:hidden"
                     >
                         <template v-if="current.locked">
-                            <DropdownMenuItem v-if="current.editUrl" as-child>
+                            <DropdownMenuItem
+                                v-if="SHOW_OLD_EDITOR && current.editUrl"
+                                as-child
+                            >
                                 <Link :href="current.editUrl">
                                     <Pencil class="size-4" />
                                     Редактировать
@@ -3300,7 +3406,10 @@ async function copyShare() {
                         </template>
 
                         <template v-else>
-                            <DropdownMenuItem v-if="current.editUrl" as-child>
+                            <DropdownMenuItem
+                                v-if="SHOW_OLD_EDITOR && current.editUrl"
+                                as-child
+                            >
                                 <Link :href="current.editUrl">
                                     <Pencil class="size-4" />
                                     Редактировать
@@ -4840,35 +4949,103 @@ async function copyShare() {
                 class="flex flex-col gap-5"
                 :class="!chatOpen && 'lg:flex-row'"
             >
-                <DeckViewer
+                <!-- Слайд и под ним, по галочке, речь докладчика -->
+                <div
                     v-if="canEdit"
-                    ref="viewer"
-                    :html="previewHtml"
-                    :theme="current.theme"
-                    :palette="current.palette"
-                    :deck-style="styleOf(current.theme)"
-                    :locked="current.locked"
-                    :presentable="!current.locked"
-                    editable
-                    @present="onPresent"
-                    @edit="editOnSlide"
-                    @reorder="reorder"
-                    @add-slide="openNewSlide"
-                    @chart="openChart"
-                    @sources="openSources"
-                    @items="onItems"
-                    @image="openImage($event)"
-                    @menu="openSlideMenu"
-                    @ai="openAiMenu"
-                    @format="openFx"
-                    :active-field="
-                        fxBar ? { slide: fxBar.slide, path: fxBar.path } : null
-                    "
-                    :active="viewIndex"
-                    @update:active="viewIndex = $event"
-                    class="h-[300px] w-full min-w-0 sm:h-[440px] lg:h-[560px]"
+                    class="flex w-full min-w-0 flex-col gap-3"
                     :class="!chatOpen && 'lg:flex-1'"
-                />
+                >
+                    <DeckViewer
+                        ref="viewer"
+                        :html="previewHtml"
+                        :theme="current.theme"
+                        :palette="current.palette"
+                        :deck-style="styleOf(current.theme)"
+                        :locked="current.locked"
+                        :presentable="!current.locked"
+                        editable
+                        @present="onPresent"
+                        @edit="editOnSlide"
+                        @reorder="reorder"
+                        @add-slide="openNewSlide"
+                        @chart="openChart"
+                        @sources="openSources"
+                        @items="onItems"
+                        @image="openImage($event)"
+                        @menu="openSlideMenu"
+                        @ai="openAiMenu"
+                        @format="openFx"
+                        :active-field="
+                            fxBar
+                                ? { slide: fxBar.slide, path: fxBar.path }
+                                : null
+                        "
+                        :active="viewIndex"
+                        @update:active="viewIndex = $event"
+                        class="h-[300px] w-full min-w-0 sm:h-[440px] lg:h-[560px]"
+                    />
+
+                    <div
+                        v-if="notesOpen && notesSlide"
+                        class="bg-card border-border rounded-2xl border p-4"
+                    >
+                        <div class="mb-2 flex items-center gap-2">
+                            <Mic class="text-muted-foreground size-4" />
+                            <span class="text-sm font-medium">
+                                Речь докладчика · слайд {{ viewIndex + 1 }}
+                            </span>
+                            <span
+                                v-if="notesTime"
+                                class="text-muted-foreground ml-auto text-xs"
+                            >
+                                {{ notesTime }}
+                            </span>
+                        </div>
+                        <Textarea
+                            :model-value="notesSlide.notes ?? ''"
+                            rows="4"
+                            maxlength="1500"
+                            class="resize-y"
+                            :disabled="aiPending"
+                            placeholder="Что сказать на этом слайде. На самом слайде этого текста нет"
+                            @update:model-value="setNotes(String($event))"
+                        />
+                        <!-- ИИ пишет или переписывает речь: одна ИИ-правка -->
+                        <div class="mt-2 flex items-center gap-2">
+                            <input
+                                v-model="notesWish"
+                                maxlength="200"
+                                :disabled="aiPending || aiLeft < 1"
+                                :placeholder="
+                                    notesSlide.notes
+                                        ? 'Как переписать: короче, проще'
+                                        : 'Пожелание, если есть: с примером'
+                                "
+                                class="border-input focus-visible:ring-ring/50 h-9 min-w-0 flex-1 rounded-lg border bg-transparent px-3 text-sm outline-none focus-visible:ring-[3px]"
+                                @keydown.enter.prevent="writeNotes"
+                            />
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                class="text-action h-9 flex-none"
+                                :disabled="aiPending || aiLeft < 1"
+                                @click="writeNotes"
+                            >
+                                <Spinner v-if="aiPending" />
+                                <Sparkles v-else class="size-4" />
+                                {{
+                                    notesSlide.notes
+                                        ? 'Переписать с ИИ'
+                                        : 'Написать с ИИ'
+                                }}
+                            </Button>
+                        </div>
+                        <p class="text-muted-foreground mt-1.5 text-xs">
+                            Одна ИИ-правка: осталось {{ aiLeft }} из
+                            {{ aiLimit }}
+                        </p>
+                    </div>
+                </div>
                 <DeckViewer
                     v-else
                     ref="viewer"
@@ -4986,13 +5163,19 @@ async function copyShare() {
                     <!-- Источники нужны не всем: в школьном докладе или на
                          работе их иногда просят убрать. Скрываем, а не
                          удаляем — вернуть можно той же галочкой -->
-                    <div v-if="current.sourcesSlide !== null" class="space-y-2">
+                    <div
+                        v-if="current.sourcesSlide !== null || canEdit"
+                        class="space-y-2"
+                    >
                         <p
                             class="text-muted-foreground text-xs tracking-wide uppercase"
                         >
                             Слайды
                         </p>
-                        <div class="flex items-start gap-2.5">
+                        <div
+                            v-if="current.sourcesSlide !== null"
+                            class="flex items-start gap-2.5"
+                        >
                             <Checkbox
                                 id="sources-slide"
                                 class="mt-0.5"
@@ -5012,6 +5195,30 @@ async function copyShare() {
                                 >
                                     Без галочки его не будет ни в просмотре, ни
                                     в PDF
+                                </span>
+                            </label>
+                        </div>
+                        <div v-if="canEdit" class="flex items-start gap-2.5">
+                            <Checkbox
+                                id="speaker-notes"
+                                class="mt-0.5"
+                                :model-value="notesOpen"
+                                @update:model-value="
+                                    toggleNotes($event === true)
+                                "
+                            />
+                            <label
+                                for="speaker-notes"
+                                class="cursor-pointer text-sm leading-snug"
+                            >
+                                Речь докладчика
+                                <span
+                                    class="text-muted-foreground block text-xs"
+                                >
+                                    Текст к каждому слайду — полем под слайдом
+                                    <template v-if="notesTotal">
+                                        · {{ notesTotal }} на всю презентацию
+                                    </template>
                                 </span>
                             </label>
                         </div>

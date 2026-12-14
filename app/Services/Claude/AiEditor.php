@@ -93,6 +93,29 @@ class AiEditor
 
         $edited = [];
 
+        // «Речь докладчика: …» с кнопки под слайдом — меняется только
+        // notes этого слайда, весь остальной слайд остаётся как был,
+        // даже если модель что-то в нём переписала
+        if ($slide !== null && self::notesOnly($instruction)) {
+            $raw = Json::toArray(Json::toArray($result->data['slides'] ?? [])[0] ?? []);
+            $notes = trim((string) ($raw['notes'] ?? ''));
+
+            if ($notes === '') {
+                throw ClaudeException::content('Не получилось написать речь. Попробуйте ещё раз.');
+            }
+
+            $next = $slides;
+            $next[$slide]['notes'] = mb_substr($notes, 0, 1500);
+
+            return [
+                'title' => (string) ($draft['title'] ?? ''),
+                'subtitle' => isset($draft['subtitle']) && is_string($draft['subtitle']) ? $draft['subtitle'] : null,
+                'slides' => $next,
+                'note' => null,
+                'reply' => 'Написала речь для слайда '.($slide + 1).'.',
+            ];
+        }
+
         foreach (Json::toArray($result->data['slides'] ?? []) as $raw) {
             $merged = $this->merge(Json::toArray($raw), $slides);
 
@@ -129,6 +152,12 @@ class AiEditor
             // Для чата: что именно поменялось, одним-двумя предложениями
             'reply' => ($reply = trim((string) ($result->data['reply'] ?? ''))) !== '' ? mb_substr($reply, 0, 400) : null,
         ];
+    }
+
+    /** Просьба с кнопки «Написать с ИИ» у речи докладчика */
+    public static function notesOnly(string $instruction): bool
+    {
+        return str_starts_with(mb_strtolower(trim($instruction)), 'речь докладчика');
     }
 
     /**
@@ -299,7 +328,12 @@ class AiEditor
         - просят маркированный список, нумерацию или значки у пунктов —
           поставь marker: dot, number или icon; в остальных случаях keep;
         - notes — что докладчик скажет вслух, два-четыре предложения;
-          поменялся текст слайда — поправь и notes.
+          поменялся текст слайда — поправь и notes;
+        - просьба начинается с «Речь докладчика» — пиши или переписывай
+          только notes этого слайда: живая устная речь по содержанию
+          слайда, без чтения его вслух слово в слово, с учётом пожелания
+          (короче, проще, для какой аудитории); остальной слайд верни
+          слово в слово.
 
         Картинки слайдов меняет художник, а ты передаёшь ему просьбу в
         picture. Если просьба про картинку — поправить её («сделай фото

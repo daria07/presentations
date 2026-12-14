@@ -376,6 +376,31 @@ test('картинку туда, где ей негде встать, ИИ ху�
     Queue::assertNothingPushed();
 });
 
+test('«Написать с ИИ» у речи докладчика меняет только заметки слайда', function () {
+    Http::fake(['gw.test/*' => editReply([
+        'slides' => [[
+            'source' => 1, 'layout' => 'bullets', 'heading' => 'Переписанный заголовок',
+            'bullets' => [['title' => 'Другое', 'text' => 'Совсем другое.', 'icon' => 'none']],
+            'notes' => 'Расскажу, как Пётр перестроил армию и флот.',
+        ]],
+    ])]);
+
+    $presentation = editableDeck();
+    $edit = $presentation->aiEdits()->create([
+        'user_id' => $presentation->user_id, 'instruction' => 'Речь докладчика: перепиши — короче',
+        'slide_index' => 1, 'source' => draftOf($presentation), 'status' => AiEdit::PENDING,
+    ]);
+
+    (new EditWithAi($edit))->handle();
+
+    $slide = $edit->refresh()->result['slides'][1];
+
+    expect($edit->status)->toBe(AiEdit::DONE)
+        ->and($slide['notes'])->toBe('Расскажу, как Пётр перестроил армию и флот.')
+        ->and($slide['heading'])->toBe('Реформы')
+        ->and($slide['bullets'][0]['title'])->toBe('Армия');
+});
+
 test('частые запросы к превью не съедают лимит частоты правок через ИИ', function () {
     Queue::fake();
     $presentation = editableDeck();

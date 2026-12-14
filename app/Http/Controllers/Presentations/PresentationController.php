@@ -514,7 +514,13 @@ class PresentationController extends Controller
         return back();
     }
 
-    /** Редактор структуры */
+    /**
+     * Редактор структуры.
+     *
+     * TODO(старый редактор): со страницы презентации сюда больше не ведут
+     * (Show.vue, SHOW_OLD_EDITOR) — всё правится прямо там. Не понадобится —
+     * удалить вместе с Edit.vue и маршрутом.
+     */
     public function edit(Request $request, Presentation $presentation): Response
     {
         $this->authorize('update', $presentation);

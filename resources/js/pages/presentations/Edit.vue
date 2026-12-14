@@ -1,3 +1,9 @@
+<!--
+    TODO(старый редактор): страница скрыта — кнопки на неё убраны со
+    страницы презентации (Show.vue, SHOW_OLD_EDITOR). Править можно прямо
+    там. Если так и не понадобится — удалить файл, маршрут и
+    PresentationController::edit.
+-->
 <script setup lang="ts">
 import {
     applyMarker,
