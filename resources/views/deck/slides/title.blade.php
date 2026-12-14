@@ -32,7 +32,7 @@
         {{-- В редакторе пустые строки тоже видны — подсказкой: иначе
              их не добавить, нажав на слайд --}}
         @if (filled($slide['subheading'] ?? null) || $editable)
-            <p class="subheading" style="font-size: 15pt; margin-top: 7mm;" data-placeholder="Подзаголовок"{!! $edit('subheading') !!}>{{ $slide['subheading'] ?? '' }}</p>
+            <p class="subheading" data-placeholder="Подзаголовок"{!! $edit('subheading', 'font-size: 15pt; margin-top: 7mm;') !!}>{{ $slide['subheading'] ?? '' }}</p>
         @endif
         {{-- Авторство: кто выступает, класс или должность, дата. Только
              если его указали (полем в редакторе или просьбой к ИИ) —

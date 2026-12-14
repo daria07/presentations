@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
  * Правка презентации через ИИ: просьба → предложенная структура.
@@ -20,8 +21,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $status pending | done | failed
  * @property array<string, mixed>|null $result
  * @property string|null $error
+ * @property string|null $reply что ИИ сделал — для чата
+ * @property int|null $version_id версия «до правки»: её возвращает чат
+ * @property Carbon|null $hidden_at чат очищен
+ * @property Carbon|null $created_at
  */
-#[Fillable(['presentation_id', 'user_id', 'instruction', 'slide_index', 'source', 'status', 'result', 'error'])]
+#[Fillable(['presentation_id', 'user_id', 'instruction', 'slide_index', 'source', 'status', 'result', 'error', 'reply', 'version_id', 'hidden_at'])]
 class AiEdit extends Model
 {
     public const PENDING = 'pending';
@@ -35,6 +40,7 @@ class AiEdit extends Model
         return [
             'source' => 'array',
             'result' => 'array',
+            'hidden_at' => 'datetime',
         ];
     }
 

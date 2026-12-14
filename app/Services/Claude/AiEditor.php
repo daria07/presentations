@@ -21,7 +21,7 @@ use App\Models\Presentation;
 class AiEditor
 {
     /** Поля слайда, которые переносим с исходного, если вёрстка та же */
-    private const CARRY = ['image', 'variant', 'marker', 'author', 'eyebrow'];
+    private const CARRY = ['image', 'variant', 'marker', 'author', 'eyebrow', 'background', 'style'];
 
     public function __construct(
         private readonly ClaudeClient $claude,
@@ -36,7 +36,7 @@ class AiEditor
     /**
      * @param  array{title?: mixed, subtitle?: mixed, slides: array<int, mixed>}  $draft  черновик из редактора
      * @param  int|null  $slide  номер слайда; null — вся презентация
-     * @return array{title: string, subtitle: string|null, slides: list<array<string, mixed>>, note: string|null}
+     * @return array{title: string, subtitle: string|null, slides: list<array<string, mixed>>, note: string|null, reply: string|null}
      */
     public function edit(Presentation $presentation, array $draft, string $instruction, ?int $slide = null): array
     {
@@ -111,6 +111,8 @@ class AiEditor
             'slides' => array_slice($next, 0, 30),
             // Что из просьбы сделать нельзя — скажем человеку
             'note' => $note !== '' ? mb_substr($note, 0, 300) : null,
+            // Для чата: что именно поменялось, одним-двумя предложениями
+            'reply' => ($reply = trim((string) ($result->data['reply'] ?? ''))) !== '' ? mb_substr($reply, 0, 400) : null,
         ];
     }
 
@@ -143,8 +145,52 @@ class AiEditor
             }
         }
 
+        // Оформление пунктов и показателей — по номеру: ИИ переписал текст,
+        // а размер и цвет, заданные человеком, остаются
+        if (is_array($before) && ($before['layout'] ?? null) === $slide['layout']) {
+            foreach (['bullets', 'stats'] as $list) {
+                foreach ((array) ($slide[$list] ?? []) as $i => $item) {
+                    $style = $before[$list][$i]['style'] ?? null;
+
+                    if (is_array($item) && is_array($style)) {
+                        $slide[$list][$i]['style'] = $style;
+                    }
+                }
+            }
+
+            if (is_array($slide['quote'] ?? null) && is_array($before['quote']['style'] ?? null)) {
+                $slide['quote']['style'] = $before['quote']['style'];
+            }
+        }
+
         if (is_array($before) && ! empty($before['hidden'])) {
             $slide['hidden'] = true;
+        }
+
+        // Маркеры пунктов ИИ меняет по просьбе («сделай маркированный
+        // список»): номера и точки убирают значки — иначе вёрстка
+        // показала бы значки, — а значки ИИ подбирает сам в bullets.*.icon
+        $marker = $raw['marker'] ?? null;
+
+        // В «Процессе» и «Матрице» точек нет. В процессе «без маркеров» —
+        // none (ни иконок, ни номеров), в матрице номеров нет и так
+        $withIcons = in_array($slide['layout'], ['process', 'matrix'], true);
+
+        if ($withIcons && in_array($marker, ['dot', 'none'], true)) {
+            $marker = $slide['layout'] === 'process' ? 'none' : 'number';
+        }
+
+        if (($slide['layout'] === 'bullets' || $withIcons) && in_array($marker, ['icon', 'number', 'dot', 'none'], true)) {
+            $slide['marker'] = $marker;
+
+            if ($marker !== 'icon') {
+                foreach ((array) ($slide['bullets'] ?? []) as $i => $b) {
+                    if (is_array($b) && filled($b['icon'] ?? null)) {
+                        $slide['bullets'][$i]['icon_was'] = $b['icon'];
+                        $slide['bullets'][$i]['icon'] = null;
+                    }
+                }
+            }
         }
 
         // Авторство на обложке ИИ может вписать или поменять по просьбе
@@ -202,6 +248,8 @@ class AiEditor
         - первый слайд — title, последний — closing, если не просят иначе;
         - просят указать автора, класс, должность или дату выступления —
           пиши их в author у обложки, а не в заголовок или подзаголовок;
+        - просят маркированный список, нумерацию или значки у пунктов —
+          поставь marker: dot, number или icon; в остальных случаях keep;
         - notes — что докладчик скажет вслух, два-четыре предложения;
           поменялся текст слайда — поправь и notes.
 
@@ -251,6 +299,7 @@ class AiEditor
                 'quote' => $s['quote'] ?? null,
                 'chart' => $s['chart'] ?? null,
                 'author' => $s['author'] ?? null,
+                'marker' => in_array($s['layout'] ?? null, ['bullets', 'process', 'matrix'], true) ? ($s['marker'] ?? 'number') : null,
                 'notes' => $s['notes'] ?? null,
             ], fn ($v) => $v !== null && $v !== []);
         }
@@ -290,6 +339,11 @@ class AiEditor
             'type' => 'string',
             'description' => 'Только у обложки (title): строка авторства под подзаголовком — имя, класс или должность, дата. Заполняй, только если человек просит указать автора; есть — возвращай как было; пустая строка — убрать.',
         ];
+        $item['properties']['marker'] = [
+            'type' => 'string',
+            'enum' => ['keep', 'icon', 'number', 'dot', 'none'],
+            'description' => 'Только у bullets, process и matrix: маркеры пунктов (у process: icon — иконки вместо номеров, number — номера, none — без маркеров; у matrix только icon или number — с иконками или без). keep — как было (почти всегда); icon — значки (тогда подбери icon каждому пункту), number — нумерованный список, dot — маркированный, точками. Меняй, только если об этом просят.',
+        ];
         $item['required'] = ['source', 'layout', 'heading', 'notes'];
 
         return [
@@ -306,6 +360,10 @@ class AiEditor
                 'nothing_done' => [
                     'type' => 'boolean',
                     'description' => 'true, если по просьбе в тексте и слайдах менять нечего (она про картинки, цвета или оформление). Тогда slides можно вернуть пустым.',
+                ],
+                'reply' => [
+                    'type' => 'string',
+                    'description' => 'Одно-два предложения человеку от первого лица, женский род: что ты изменила. Например: «Сократила заголовок и объединила пункты 2 и 3».',
                 ],
                 'note' => [
                     'type' => 'string',

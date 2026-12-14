@@ -10,7 +10,7 @@
     <div class="body body--center">
         <div class="matrix">
             @foreach (array_slice($slide['bullets'] ?? [], 0, 4) as $b)
-                <div class="cell">
+                <div class="cell"{!! $item('bullets', $loop->index) !!}>
                     @if (Icons::has($b['icon'] ?? null))
                         <div class="cell-icon">{!! Icons::svg($b['icon'], '6mm') !!}</div>
                     @endif

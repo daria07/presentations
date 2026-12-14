@@ -25,6 +25,26 @@ class UpdateOutlineRequest extends FormRequest
     }
 
     /**
+     * Оформление текстов: {поле: {size, color, bold, italic, underline, strike, align}}.
+     *
+     * @return array<string, list<string>>
+     */
+    private static function styleRules(string $prefix): array
+    {
+        return [
+            $prefix => ['nullable', 'array', 'max:12'],
+            $prefix.'.*' => ['nullable', 'array'],
+            $prefix.'.*.size' => ['nullable', 'string', 'in:sm,md,lg,xl'],
+            $prefix.'.*.color' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            $prefix.'.*.bold' => ['nullable', 'boolean'],
+            $prefix.'.*.italic' => ['nullable', 'boolean'],
+            $prefix.'.*.underline' => ['nullable', 'boolean'],
+            $prefix.'.*.strike' => ['nullable', 'boolean'],
+            $prefix.'.*.align' => ['nullable', 'string', 'in:left,center,right'],
+        ];
+    }
+
+    /**
      * Правила структуры — общие для сохранения и для превью.
      *
      * Черновик из редактора ($draft) проверяется так же строго по
@@ -60,14 +80,17 @@ class UpdateOutlineRequest extends FormRequest
             'slides.*.hidden' => ['nullable', 'boolean'],
             // Раскладка внутри вёрстки (LayoutVariants)
             'slides.*.variant' => ['nullable', 'string', 'in:'.implode(',', LayoutVariants::all())],
-            // Маркеры пунктов: номера или точки
-            'slides.*.marker' => ['nullable', 'string', 'in:number,dot'],
+            // Маркеры пунктов: иконки, номера, точки; none — без маркеров (этапы процесса)
+            'slides.*.marker' => ['nullable', 'string', 'in:number,dot,icon,none'],
 
             'slides.*.bullets' => ['nullable', 'array', 'max:6'],
             'slides.*.bullets.*' => ['array'],
             'slides.*.bullets.*.title' => ['nullable', 'string', 'max:100'],
             'slides.*.bullets.*.text' => ['nullable', 'string', 'max:400'],
             'slides.*.bullets.*.icon' => ['nullable', 'string', 'in:'.implode(',', Icons::names())],
+            // Значок, спрятанный при переходе на номера или точки: вернётся,
+            // если снова выбрать значки
+            'slides.*.bullets.*.icon_was' => ['nullable', 'string', 'in:'.implode(',', Icons::names())],
 
             'slides.*.stats' => ['nullable', 'array', 'max:4'],
             'slides.*.stats.*' => ['array'],
@@ -104,9 +127,19 @@ class UpdateOutlineRequest extends FormRequest
             // презентации, здесь только ограничиваем форму и размер
             'slides.*.image' => ['nullable', 'array'],
             'slides.*.image.path' => ['nullable', 'string', 'max:200'],
-            'slides.*.image.side' => ['nullable', 'string', 'in:left,right,cover'],
+            'slides.*.image.side' => ['nullable', 'string', 'in:left,right,cover,background'],
             'slides.*.image.scene' => ['nullable', 'string', 'max:2000'],
             'slides.*.image.format' => ['nullable', 'string', 'in:square,portrait'],
+            // Картинку загрузил сам человек — без подписи «создана нейросетью»
+            'slides.*.image.own' => ['nullable', 'boolean'],
+            // Оформление текстов: у полей слайда, у пунктов, показателей, цитаты
+            ...self::styleRules('slides.*.style'),
+            ...self::styleRules('slides.*.bullets.*.style'),
+            ...self::styleRules('slides.*.stats.*.style'),
+            ...self::styleRules('slides.*.quote.style'),
+
+            // Свой цвет фона слайда
+            'slides.*.background' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ];
     }
 

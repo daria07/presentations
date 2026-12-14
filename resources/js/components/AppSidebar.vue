@@ -96,7 +96,7 @@ const mainNavItems = computed<NavItem[]>(() => [
                     <Link
                         :href="dashboard()"
                         @click="close"
-                        class="flex h-12 items-center gap-2 rounded-md p-2 text-[var(--foreground)] group-data-[collapsible=icon]:p-0!"
+                        class="flex h-12 items-center gap-2 rounded-md p-2 text-[var(--foreground)] group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
                     >
                         <AppLogo />
                     </Link>
@@ -105,7 +105,9 @@ const mainNavItems = computed<NavItem[]>(() => [
         </SidebarHeader>
 
         <SidebarContent>
-            <SidebarGroup class="px-4 pt-0 pb-2">
+            <SidebarGroup
+                class="px-4 pt-0 pb-2 group-data-[collapsible=icon]:px-3"
+            >
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <!-- Размеры из макета: 16px, отступы 13/16,
@@ -113,7 +115,7 @@ const mainNavItems = computed<NavItem[]>(() => [
                         <SidebarMenuButton
                             as-child
                             tooltip="Создать"
-                            class="bg-foreground text-background hover:bg-foreground/90 hover:text-background active:bg-foreground/90 active:text-background h-auto gap-2.5 rounded-[11px] px-4 py-[13px] text-base font-semibold shadow-[0_4px_12px_rgba(21,22,26,.18)] [&>svg]:size-[17px]"
+                            class="bg-foreground text-background hover:bg-foreground/90 hover:text-background active:bg-foreground/90 active:text-background h-auto gap-2.5 rounded-[11px] px-4 py-[13px] text-base font-semibold shadow-[0_4px_12px_rgba(21,22,26,.18)] group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:[&>span]:hidden [&>svg]:size-[17px]"
                         >
                             <Link href="/presentations/new" @click="close">
                                 <Plus />

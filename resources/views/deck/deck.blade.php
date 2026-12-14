@@ -790,6 +790,12 @@
     /* Положение и размер рамки задаются на самой картинке — по её
        пропорциям, чтобы ничего не обрезать (DeckRenderer::imageBox).
        Здесь — запасной вариант, если пропорции неизвестны */
+    /* Картинка фоном на обычном слайде: на весь слайд под текстом, как
+       есть — без затемнения и подложки. Часто это свой фон человека
+       (фирменный шаблон), и искажать его нельзя */
+    .slide.slide--image-background { isolation: isolate; }
+    .slide.slide--image-background .slide-image { inset: 0; z-index: -1; }
+
     .slide.slide--image-right .slide-image,
     .slide.slide--image-left .slide-image {
         top: 12mm;
@@ -1131,11 +1137,16 @@
 @foreach ($slides as $i => $slide)
     @php($slideHtml = view()->first(
         ['deck.slides.'.$slide['layout'], 'deck.slides.bullets'],
-        ['slide' => $slide, 'index' => $i, 'total' => count($slides), 'deckTitle' => $title, 'edit' => $edit, 'editable' => $editable]
+        ['slide' => $slide, 'index' => $i, 'total' => count($slides), 'deckTitle' => $title, 'edit' => $fieldFor($slide), 'item' => $item, 'editable' => $editable]
     )->render())
     @if ($editable)
-        @php($slideHtml = preg_replace('/<div class="slide\b/', '<div data-n="'.(int) ($slide['_n'] ?? $i).'" class="slide', $slideHtml, 1) ?? $slideHtml)
+        {{-- data-list — какой список на слайде пополняет кнопка «+» --}}
+        @php($slideHtml = preg_replace('/<div class="slide\b/', '<div data-n="'.(int) ($slide['_n'] ?? $i).'" data-list="'.\App\Services\Deck\DeckRenderer::listOf((string) $slide['layout']).'" data-max="'.\App\Services\Deck\DeckRenderer::listMax((string) $slide['layout']).'" data-can-image="'.(in_array($slide['layout'], ['bullets', 'quote', 'bignumber', 'title'], true) && blank($slide['image']['src'] ?? null) ? '1' : '').'" class="slide', $slideHtml, 1) ?? $slideHtml)
     @endif
+    {{-- Свой цвет фона слайда: цвета текста подстраиваются под него --}}
+    @php($slideHtml = \App\Services\Deck\DeckRenderer::withBackground($slideHtml, $slide['background'] ?? null))
+    {{-- Размер текста, заданный человеком --}}
+    @php($slideHtml = \App\Services\Deck\DeckRenderer::withSizes($slideHtml))
     @if ($noRule)
         @php($slideHtml = preg_replace('/class="slide\b/', 'class="slide slide--no-rule', $slideHtml, 1) ?? $slideHtml)
     @endif

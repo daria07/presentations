@@ -1,5 +1,6 @@
 @php($image = filled($slide['image']['src'] ?? null) ? $slide['image'] : null)
-@php($side = ($slide['image']['side'] ?? 'right') === 'left' ? 'left' : 'right')
+{{-- Картинка слева, справа на половину слайда или фоном на весь слайд --}}
+@php($side = in_array($slide['image']['side'] ?? 'right', ['left', 'background'], true) ? $slide['image']['side'] : 'right')
 
 <div @class(['slide', "slide--image-{$side}" => $image])>
     @if ($image)

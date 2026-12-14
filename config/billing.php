@@ -189,5 +189,7 @@ return [
         'pro' => (int) env('AI_EDITS_PRO', 7),
         'standard' => (int) env('AI_EDITS_STANDARD', 3),
         'default' => (int) env('AI_EDITS_DEFAULT', 3),
+        // Админы (config/admin.php): проверяют правки, тариф им не мешает
+        'admin' => (int) env('AI_EDITS_ADMIN', 100),
     ],
 ];

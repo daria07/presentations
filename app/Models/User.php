@@ -175,6 +175,12 @@ class User extends Authenticatable implements PasskeyUser
     public function aiEditsLimit(): int
     {
         $limits = (array) config('billing.ai_edits');
+
+        // Админам — с запасом: проверять правки через ИИ, не упираясь в тариф
+        if ($this->isAdmin()) {
+            return (int) ($limits['admin'] ?? 100);
+        }
+
         $plan = $this->planActive() ? (string) $this->plan : 'default';
 
         return (int) ($limits[$plan] ?? $limits['default'] ?? 0);

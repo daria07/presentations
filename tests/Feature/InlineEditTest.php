@@ -4,6 +4,7 @@ use App\Enums\PresentationStatus;
 use App\Models\Presentation;
 use App\Models\User;
 use App\Services\Deck\DeckRenderer;
+use Illuminate\Support\Facades\Queue;
 
 /*
    Правка текста прямо на слайде: превью черновика помечает тексты
@@ -82,4 +83,116 @@ test('пустое авторство не маячит подсказкой д�
     $html = app(DeckRenderer::class)->html(inlineDeck(), forScreen: true, editable: true);
 
     expect($html)->not->toContain('data-edit="author"');
+});
+
+test('в редакторе пункты помечены для кнопок «убрать» и «+ пункт», в показе — нет', function () {
+    $presentation = inlineDeck();
+
+    $edited = app(DeckRenderer::class)->html($presentation, forScreen: true, editable: true);
+
+    expect($edited)
+        ->toContain('data-item="bullets.0"')
+        ->toContain('data-item="bullets.1"')
+        ->toContain('data-list="bullets" data-max="6"')
+        // У обложки списка нет — пополнять нечего
+        ->toContain('data-n="0" data-list=""');
+
+    $shown = app(DeckRenderer::class)->html($presentation, forScreen: true);
+
+    expect($shown)->not->toContain('data-item')->not->toContain('data-list');
+});
+
+test('свой фон слайда: светлый — тёмный текст, тёмный — светлый; чужое значение не проходит', function () {
+    $html = '<div class="slide slide--chart"><h2>Тест</h2></div>';
+
+    expect(DeckRenderer::withBackground($html, '#FDF6E3'))
+        ->toContain('--paper:#FDF6E3')
+        ->toContain('--ink:#13161A')
+        ->and(DeckRenderer::withBackground($html, '#101828'))
+        ->toContain('--ink:#FFFFFF')
+        ->and(DeckRenderer::withBackground($html, 'red;}body{display:none'))
+        ->toBe($html)
+        ->and(DeckRenderer::withBackground($html, null))
+        ->toBe($html);
+});
+
+test('фон слайда и картинка фоном доходят до вёрстки и сохраняются', function () {
+    Queue::fake();
+    $presentation = inlineDeck();
+    $outline = $presentation->outline;
+    $outline['slides'][2]['background'] = '#101828';
+    $presentation->update(['outline' => $outline]);
+
+    expect(app(DeckRenderer::class)->html($presentation, forScreen: true))
+        ->toContain('--paper:#101828');
+
+    $slides = $outline['slides'];
+    $slides[2]['image'] = ['path' => 'presentations/1/images/2-abc.jpg', 'side' => 'background'];
+
+    $this->actingAs($presentation->user)
+        ->putJson(route('presentations.outline', $presentation), [
+            'title' => 'Пётр I', 'subtitle' => null, 'slides' => $slides,
+        ])
+        ->assertOk();
+
+    $slides[2]['background'] = 'javascript:alert(1)';
+
+    $this->actingAs($presentation->user)
+        ->putJson(route('presentations.outline', $presentation), [
+            'title' => 'Пётр I', 'subtitle' => null, 'slides' => $slides,
+        ])
+        ->assertStatus(422);
+});
+
+test('оформление текста: размер, цвет, начертание и выравнивание — у поля и у пункта', function () {
+    $slide = [
+        'layout' => 'bullets',
+        'heading' => 'Реформы',
+        'style' => ['heading' => ['size' => 'xl', 'color' => '#AA0000', 'bold' => false, 'align' => 'center']],
+        'bullets' => [
+            ['title' => 'Армия', 'text' => 'Рекруты', 'style' => ['title' => ['italic' => true, 'underline' => true, 'strike' => true]]],
+        ],
+    ];
+
+    expect(DeckRenderer::field($slide, 'heading'))
+        ->toContain('data-fx-size="xl"')
+        ->toContain('color:#AA0000')
+        ->toContain('font-weight:400')
+        ->toContain('text-align:center')
+        ->and(DeckRenderer::field($slide, 'bullets.0.title'))
+        ->toContain('font-style:italic')
+        ->toContain('text-decoration:underline line-through')
+        // Свой стиль элемента в шаблоне не теряется
+        ->and(DeckRenderer::field($slide, 'bullets.0.text', 'font-size: 11pt;'))
+        ->toBe(' style="font-size: 11pt;"')
+        ->and(DeckRenderer::field($slide, 'subheading', '', editable: true))
+        ->toBe(' data-edit="subheading"');
+});
+
+test('оформление сохраняется, а чужие значения не проходят', function () {
+    Queue::fake();
+    $presentation = inlineDeck();
+    $slides = $presentation->outline['slides'];
+    $slides[2]['style'] = ['heading' => ['size' => 'lg', 'color' => '#123456']];
+    $slides[2]['bullets'][0]['style'] = ['title' => ['bold' => true]];
+
+    $this->actingAs($presentation->user)
+        ->putJson(route('presentations.outline', $presentation), ['title' => 'Пётр I', 'slides' => $slides])
+        ->assertOk();
+
+    expect($presentation->refresh()->outline['slides'][2]['style']['heading']['size'])->toBe('lg');
+
+    $slides[2]['style']['heading']['color'] = 'red;}body{display:none';
+
+    $this->actingAs($presentation->user)
+        ->putJson(route('presentations.outline', $presentation), ['title' => 'Пётр I', 'slides' => $slides])
+        ->assertStatus(422);
+});
+
+test('размер текста — шрифтом относительно темы: текст оборачивается в span', function () {
+    $html = '<div class="slide"><h2 data-fx-size="lg" style="color:#AA0000;">Реформы</h2><div class="bullet-text">Как есть</div></div>';
+
+    expect(DeckRenderer::withSizes($html))
+        ->toContain('<h2 data-fx-size="lg" style="color:#AA0000;"><span class="fx-size" style="font-size:1.2em">Реформы</span></h2>')
+        ->toContain('<div class="bullet-text">Как есть</div>');
 });

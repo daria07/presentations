@@ -216,6 +216,37 @@ class Illustrator
         return $result === null ? null : $this->store($presentation, 0, $result);
     }
 
+    /**
+     * Одна картинка по просьбе из редактора: «перерисовать» или
+     * нарисовать к слайду, где её не было. Стиль — по теме оформления,
+     * как у остальных картинок презентации.
+     *
+     * @param  string  $format  cover | square | portrait
+     * @return string|null путь к файлу или null, если не вышло
+     */
+    public function drawOne(Presentation $presentation, int $index, string $scene, string $format): ?string
+    {
+        $style = $this->style($presentation);
+        $subject = trim((string) ($presentation->outline['image_subject'] ?? $presentation->brief['image_subject'] ?? ''));
+        $size = match ($format) {
+            'cover' => self::SIZE_COVER,
+            'portrait' => self::SIZE_PORTRAIT,
+            default => self::SIZE_HALF,
+        };
+
+        $results = $this->client->generateMany([
+            'one' => [
+                'prompt' => $this->prompt($scene, $style, $format, $subject),
+                'compact' => self::compactPrompt($scene, $style, $format, $subject),
+                'size' => $size,
+            ],
+        ]);
+
+        $result = $results['one'] ?? null;
+
+        return $result === null ? null : $this->store($presentation, $index, $result);
+    }
+
     /** Стиль картинок по теме оформления */
     private function style(Presentation $presentation): string
     {

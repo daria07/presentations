@@ -8,7 +8,7 @@
     <div class="body body--center">
         <div class="stats">
             @foreach ($slide['stats'] ?? [] as $s)
-                <div class="stat">
+                <div class="stat"{!! $item('stats', $loop->index) !!}>
                     <div class="stat-value"{!! $edit('stats.'.$loop->index.'.value') !!}>{{ $s['value'] }}</div>
                     <div class="stat-label"{!! $edit('stats.'.$loop->index.'.label') !!}>{{ $s['label'] }}</div>
                 </div>

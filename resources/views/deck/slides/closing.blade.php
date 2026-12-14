@@ -22,7 +22,7 @@
         </div>
         <div class="closing-points">
             @foreach ($bullets as $n => $b)
-                <div class="closing-point">
+                <div class="closing-point"{!! $item('bullets', $loop->index) !!}>
                     <div class="closing-num">{{ str_pad((string) ($n + 1), 2, '0', STR_PAD_LEFT) }}</div>
                     <div>
                         <div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
@@ -39,16 +39,16 @@
         @if ($eyebrow !== '' || $editable)
             <div class="eyebrow" data-placeholder="Надпись"{!! $edit('eyebrow') !!}>{{ $eyebrow }}</div>
         @endif
-        <h1 style="font-size: 38pt;"{!! $edit('heading') !!}>{{ $slide['heading'] }}</h1>
+        <h1{!! $edit('heading', 'font-size: 38pt;') !!}>{{ $slide['heading'] }}</h1>
         @if (filled($slide['subheading'] ?? null))
-            <p class="subheading" style="font-size: 14pt; margin-top: 7mm;"{!! $edit('subheading') !!}>{{ $slide['subheading'] }}</p>
+            <p class="subheading"{!! $edit('subheading', 'font-size: 14pt; margin-top: 7mm;') !!}>{{ $slide['subheading'] }}</p>
         @endif
         @if ($bullets !== [])
             <div style="display:flex; gap:10mm; margin-top:12mm;">
                 @foreach ($bullets as $b)
-                    <div style="flex:1;">
-                        <div style="font-weight:700; font-size:12.5pt; margin-bottom:2mm;"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
-                        <div style="font-size:11pt; line-height:1.45; color:rgba(255,255,255,.7);"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
+                    <div style="flex:1;"{!! $item('bullets', $loop->index) !!}>
+                        <div{!! $edit('bullets.'.$loop->index.'.title', 'font-weight:700; font-size:12.5pt; margin-bottom:2mm;') !!}>{{ $b['title'] }}</div>
+                        <div{!! $edit('bullets.'.$loop->index.'.text', 'font-size:11pt; line-height:1.45; color:rgba(255,255,255,.7);') !!}>{{ $b['text'] }}</div>
                     </div>
                 @endforeach
             </div>

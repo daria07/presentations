@@ -18,9 +18,15 @@ class EditWithAi implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 2;
+    /*
+       Человек ждёт ответа в чате: одна попытка и короткий срок. Повтор
+       задачи — это ещё минуты ожидания и очередь, в которой стоит печать
+       файла; при сбое пусть лучше сразу увидит ошибку и отправит заново.
+       Обрывы связи и запасную модель ClaudeClient переживает и так.
+    */
+    public int $tries = 1;
 
-    public int $timeout = 240;
+    public int $timeout = 150;
 
     public function __construct(public AiEdit $edit) {}
 
@@ -51,7 +57,12 @@ class EditWithAi implements ShouldQueue
             return;
         }
 
-        $edit->update(['status' => AiEdit::DONE, 'result' => $result]);
+        $edit->update([
+            'status' => AiEdit::DONE,
+            'result' => $result,
+            // Ответ в чате: что сделал ИИ, и чего сделать не смог
+            'reply' => trim(($result['reply'] ?? '').' '.($result['note'] ?? '')) ?: 'Готово.',
+        ]);
     }
 
     public function failed(Throwable $e): void

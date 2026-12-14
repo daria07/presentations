@@ -2,11 +2,15 @@
 
 use App\Enums\PresentationStatus;
 use App\Jobs\EditWithAi;
+use App\Jobs\RedrawImage;
 use App\Jobs\RenderPresentation;
 use App\Models\AiEdit;
 use App\Models\Presentation;
 use App\Models\User;
+use App\Services\Deck\DeckRenderer;
+use App\Services\Images\Illustrator;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -377,4 +381,109 @@ test('«Вернуть» возвращает отменённое, новая �
     // Шаги «Вернуть» в списке версий не показываем
     $this->actingAs($user)->getJson(route('presentations.versions', $presentation))
         ->assertJsonCount($presentation->history()->count(), 'versions');
+});
+
+test('своя картинка: загружается в папку презентации и отдаёт путь', function () {
+    Storage::fake(config('deck.disk'));
+    $presentation = editableDeck();
+
+    $path = $this->actingAs($presentation->user)
+        ->post(route('presentations.images.store', $presentation), [
+            'slide' => 1,
+            'image' => UploadedFile::fake()->image('photo.png', 800, 600),
+        ], ['Accept' => 'application/json'])
+        ->assertOk()
+        ->json('path');
+
+    expect($path)->toStartWith(DeckRenderer::imageDir($presentation).'/1-')
+        ->and(Storage::disk(config('deck.disk'))->exists($path))->toBeTrue();
+
+    $this->actingAs($presentation->user)
+        ->post(route('presentations.images.store', $presentation), [
+            'slide' => 1,
+            'image' => UploadedFile::fake()->create('doc.pdf', 10, 'application/pdf'),
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422);
+});
+
+test('нарисовать картинку ИИ — это правка через ИИ: в счёт и в очередь', function () {
+    Queue::fake();
+    $presentation = editableDeck();
+
+    $this->actingAs($presentation->user)
+        ->postJson(route('presentations.ai-images.store', $presentation), [
+            'slide' => 1, 'scene' => 'маяк на скале на закате', 'side' => 'right',
+        ])
+        ->assertStatus(202)
+        ->assertJson(['left' => 2, 'limit' => 3]);
+
+    Queue::assertPushed(RedrawImage::class, fn ($job) => $job->edit->source['scene'] === 'маяк на скале на закате'
+        && $job->edit->source['format'] === 'square');
+});
+
+test('задача рисует картинку и отдаёт её в результат правки', function () {
+    $presentation = editableDeck();
+    $edit = $presentation->aiEdits()->create([
+        'user_id' => $presentation->user_id, 'instruction' => 'Картинка: маяк',
+        'slide_index' => 0, 'source' => ['scene' => 'маяк', 'side' => 'cover', 'format' => 'cover'],
+        'status' => AiEdit::PENDING,
+    ]);
+
+    $illustrator = Mockery::mock(Illustrator::class);
+    $illustrator->shouldReceive('drawOne')->once()
+        ->withArgs(fn ($p, $index, $scene, $format) => $index === 0 && $scene === 'маяк' && $format === 'cover')
+        ->andReturn('presentations/1/images/0-abc.jpg');
+
+    (new RedrawImage($edit))->handle($illustrator);
+
+    expect($edit->refresh()->status)->toBe(AiEdit::DONE)
+        ->and($edit->result['image'])->toBe(['path' => 'presentations/1/images/0-abc.jpg', 'scene' => 'маяк', 'side' => 'cover']);
+});
+
+test('чат: переписка с ответом ИИ, «вернуть как было» и «очистить»', function () {
+    Queue::fake();
+    $presentation = editableDeck();
+    $user = $presentation->user;
+
+    $edit = $presentation->aiEdits()->create([
+        'user_id' => $user->id, 'instruction' => 'сделай короче',
+        'source' => draftOf($presentation), 'status' => AiEdit::DONE,
+        'reply' => 'Сократила заголовок.',
+    ]);
+
+    // Страница сохраняет результат правки и называет её — сервер запоминает версию «до»
+    $slides = $presentation->outline['slides'];
+    $slides[1]['heading'] = 'Коротко';
+
+    $this->actingAs($user)->putJson(route('presentations.outline', $presentation), [
+        'title' => 'Пётр I', 'slides' => $slides, 'fromAi' => true, 'aiEdit' => $edit->id,
+    ])->assertOk();
+
+    expect($edit->refresh()->version_id)->not->toBeNull();
+
+    $this->actingAs($user)->getJson(route('presentations.ai-edits.index', $presentation))
+        ->assertOk()
+        ->assertJsonPath('messages.0.reply', 'Сократила заголовок.')
+        ->assertJsonPath('messages.0.canRevert', true);
+
+    $this->actingAs($user)->postJson(route('presentations.ai-edits.revert', [$presentation, $edit]))
+        ->assertOk()
+        ->assertJsonPath('outline.slides.1.heading', 'Реформы');
+
+    expect($presentation->refresh()->outline['slides'][1]['heading'])->toBe('Реформы');
+
+    $this->actingAs($user)->postJson(route('presentations.ai-edits.clear', $presentation))->assertOk();
+
+    $this->actingAs($user)->getJson(route('presentations.ai-edits.index', $presentation))
+        ->assertJsonCount(0, 'messages')
+        // Очищенное в лимите остаётся
+        ->assertJson(['left' => 2]);
+});
+
+test('чужую переписку не видно', function () {
+    $presentation = editableDeck();
+
+    $this->actingAs(User::factory()->create())
+        ->getJson(route('presentations.ai-edits.index', $presentation))
+        ->assertForbidden();
 });

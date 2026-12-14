@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import {
+    applyMarker,
+    iconForNewBullet,
+    markerOf,
+    type Marker,
+} from '@/lib/bulletIcon';
+import Sparkles from '@/components/icons/AiSparkles.vue';
+import PaperPlane from '@/components/icons/PaperPlane.vue';
+import { useCompactSidebar } from '@/composables/useCompactSidebar';
 import ChartEditor from '@/components/ChartEditor.vue';
 import type { ChartData } from '@/components/ChartEditor.vue';
 import DeckViewer from '@/components/DeckViewer.vue';
@@ -12,7 +21,6 @@ import {
     Pencil,
     Plus,
     RefreshCw,
-    Sparkles,
     Trash2,
     Undo2,
 } from '@lucide/vue';
@@ -32,7 +40,12 @@ import { SelectNative } from '@/components/ui/select-native';
 import { Textarea } from '@/components/ui/textarea';
 import { slides as pluralSlides } from '@/lib/plural';
 
-type Bullet = { title: string; text: string };
+type Bullet = {
+    title: string;
+    text: string;
+    icon?: string | null;
+    icon_was?: string | null;
+};
 type Stat = { value: string; label: string };
 type Quote = { text: string; author: string } | null;
 type Source = { title: string; url: string };
@@ -84,6 +97,9 @@ const props = defineProps<{
     /** Правки через ИИ на эту презентацию: лимит по тарифу и сколько уже было */
     aiEdits: { limit: number; used: number };
 }>();
+
+/* Слайдам — больше места: меню на этой странице свёрнуто до иконок */
+useCompactSidebar();
 
 defineOptions({
     layout: {
@@ -455,9 +471,46 @@ function moveBullet(slide: Slide, index: number, delta: number) {
     slide.bullets.splice(target, 0, bullet);
 }
 
+/* Пункт или показатель убрали или добавили кнопкой на слайде превью */
+function onItems(change: {
+    slide: number;
+    list: 'bullets' | 'stats';
+    action: 'add' | 'remove';
+    index: number;
+    max?: number;
+}) {
+    const slide = slides.value[change.slide];
+
+    if (!slide) return;
+
+    active.value = change.slide;
+
+    if (change.list === 'bullets') {
+        if (change.action === 'remove' && slide.bullets.length > 1) {
+            slide.bullets.splice(change.index, 1);
+        } else if (
+            change.action === 'add' &&
+            slide.bullets.length < (change.max ?? 6)
+        ) {
+            addBullet(slide);
+        }
+    } else if (change.action === 'remove' && slide.stats.length > 1) {
+        slide.stats.splice(change.index, 1);
+    } else if (
+        change.action === 'add' &&
+        slide.stats.length < (change.max ?? 4)
+    ) {
+        addStat(slide);
+    }
+}
+
 function addBullet(slide: Slide) {
     if (slide.bullets.length >= 6) return;
-    slide.bullets.push({ title: '', text: '' });
+    slide.bullets.push({
+        title: '',
+        text: '',
+        icon: iconForNewBullet(slide.bullets, slide.marker ?? null),
+    });
 }
 
 function addSource(slide: Slide) {
@@ -926,17 +979,41 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                 <Sparkles
                     class="text-action hidden size-4 flex-none sm:block"
                 />
-                <Input
-                    v-model="aiInstruction"
-                    :disabled="aiPending || aiLeft < 1"
-                    maxlength="1000"
-                    :placeholder="
-                        aiLeft < 1
-                            ? 'Правки через ИИ для этой презентации закончились'
-                            : 'Попросите ИИ: «сделай короче», «добавь слайд про риски»'
-                    "
-                    class="h-9 min-w-0 flex-1 basis-60"
-                />
+                <div class="relative min-w-0 flex-1 basis-60">
+                    <Input
+                        v-model="aiInstruction"
+                        :disabled="aiPending || aiLeft < 1"
+                        maxlength="1000"
+                        :placeholder="
+                            aiLeft < 1
+                                ? 'Правки через ИИ для этой презентации закончились'
+                                : 'Попросите ИИ: «сделай короче», «добавь слайд про риски»'
+                        "
+                        class="h-9 w-full pr-14"
+                    />
+                    <Button
+                        type="submit"
+                        size="icon-sm"
+                        variant="ghost"
+                        class="border-input absolute inset-y-px right-px h-auto w-11 rounded-l-none rounded-r-[calc(var(--radius-md)-1px)] border-l transition-colors disabled:opacity-100"
+                        :class="
+                            aiInstruction.trim() && !aiPending && aiLeft > 0
+                                ? 'bg-foreground text-background hover:bg-foreground/85 hover:text-background'
+                                : 'bg-secondary text-muted-foreground'
+                        "
+                        :aria-label="aiPending ? 'ИИ правит…' : 'Отправить'"
+                        :title="aiPending ? 'ИИ правит…' : 'Отправить'"
+                        :disabled="
+                            aiPending || aiLeft < 1 || !aiInstruction.trim()
+                        "
+                    >
+                        <span
+                            v-if="aiPending"
+                            class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                        />
+                        <PaperPlane v-else class="size-4" />
+                    </Button>
+                </div>
                 <SelectNative
                     v-model="aiScope"
                     :disabled="aiPending"
@@ -945,14 +1022,6 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                     <option value="deck">Вся презентация</option>
                     <option value="slide">Слайд {{ active + 1 }}</option>
                 </SelectNative>
-                <Button
-                    type="submit"
-                    size="sm"
-                    class="h-9"
-                    :disabled="aiPending || aiLeft < 1 || !aiInstruction.trim()"
-                >
-                    {{ aiPending ? 'ИИ правит…' : 'Изменить' }}
-                </Button>
                 <span class="text-muted-foreground w-full text-xs sm:w-auto">
                     Осталось {{ aiLeft }} из {{ aiEdits.limit }}
                 </span>
@@ -1123,21 +1192,40 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
 
                     <Field
                         v-if="
-                            slides[active].layout === 'bullets' &&
-                            !['numbered', 'columns'].includes(
-                                currentVariant(slides[active]),
+                            (slides[active].layout === 'bullets' &&
+                                !['numbered', 'columns'].includes(
+                                    currentVariant(slides[active]),
+                                )) ||
+                            ['process', 'matrix'].includes(
+                                slides[active].layout,
                             )
                         "
                         label="Маркеры пунктов"
                     >
                         <SelectNative
-                            :model-value="slides[active].marker ?? 'number'"
+                            :model-value="markerOf(slides[active])"
                             @update:model-value="
-                                slides[active].marker = String($event)
+                                applyMarker(slides[active], $event as Marker)
                             "
                         >
-                            <option value="number">Номера</option>
-                            <option value="dot">Точки</option>
+                            <template
+                                v-if="slides[active].layout === 'bullets'"
+                            >
+                                <option value="icon">Иконки</option>
+                                <option value="number">Номера</option>
+                                <option value="dot">Точки</option>
+                            </template>
+                            <template
+                                v-else-if="slides[active].layout === 'process'"
+                            >
+                                <option value="icon">Иконки</option>
+                                <option value="number">Номера</option>
+                                <option value="none">Пусто</option>
+                            </template>
+                            <template v-else>
+                                <option value="icon">Иконки</option>
+                                <option value="number">Без иконок</option>
+                            </template>
                         </SelectNative>
                     </Field>
 
@@ -1502,6 +1590,8 @@ onBeforeUnmount(() => media?.removeEventListener('change', onNarrowChange));
                     editable
                     class="min-h-0 w-full flex-1"
                     @edit="editOnSlide"
+                    @items="onItems"
+                    @image="active = $event"
                 />
             </aside>
         </div>

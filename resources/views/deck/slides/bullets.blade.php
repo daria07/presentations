@@ -2,12 +2,13 @@
 @use(App\Services\Deck\LayoutVariants)
 
 @php($image = filled($slide['image']['src'] ?? null) ? $slide['image'] : null)
-@php($side = ($slide['image']['side'] ?? 'right') === 'left' ? 'left' : 'right')
+{{-- Картинка слева, справа на половину слайда или фоном на весь слайд --}}
+@php($side = in_array($slide['image']['side'] ?? 'right', ['left', 'background'], true) ? $slide['image']['side'] : 'right')
 @php($bullets = $slide['bullets'] ?? [])
 {{-- Раскладка пунктов (LayoutVariants). С картинкой на половину слайда
      места хватает только на обычный список, поэтому там она не действует.
      Старые презентации без поля variant остаются списком. --}}
-@php($variant = $image ? 'list' : LayoutVariants::bullets($slide))
+@php($variant = $image && $side !== 'background' ? 'list' : LayoutVariants::bullets($slide))
 
 {{-- Значок пункта: иконка, если модель подобрала подходящую; иначе —
      номер или точка, по полю marker (LayoutVariants::assign). Номер —
@@ -40,7 +41,7 @@
                         <p class="subheading"{!! $edit('subheading') !!}>{{ $slide['subheading'] }}</p>
                     @endif
                 </div>
-                <div class="lead-card">
+                <div class="lead-card"{!! $item('bullets', 0) !!}>
                     @if (Icons::has($bullets[0]['icon'] ?? null))
                         <div class="lead-card-icon">{!! Icons::svg($bullets[0]['icon'], '9mm') !!}</div>
                     @else
@@ -52,7 +53,7 @@
             </div>
             <div class="lead-rest">
                 @foreach (array_slice($bullets, 1) as $n => $b)
-                    <div class="lead-item">
+                    <div class="lead-item"{!! $item('bullets', $loop->index + 1) !!}>
                         {!! $mark($b, $n + 1) !!}
                         <div>
                             <div class="bullet-title"{!! $edit('bullets.'.($loop->index + 1).'.title') !!}>{{ $b['title'] }}</div>
@@ -75,7 +76,7 @@
                     {{-- Карточки сеткой: 2 в ряд для 2 и 4 пунктов, 3 — для остальных --}}
                     <div @class(['cards', 'cards--three' => ! in_array(count($bullets), [2, 4], true)])>
                         @foreach ($bullets as $n => $b)
-                            <div class="card">
+                            <div class="card"{!! $item('bullets', $loop->index) !!}>
                                 {!! $mark($b, $n) !!}
                                 <div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
                                 <div class="bullet-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
@@ -88,7 +89,7 @@
                     {{-- Колонки в один ряд с крупным номером сверху --}}
                     <div class="columns">
                         @foreach ($bullets as $n => $b)
-                            <div class="column">
+                            <div class="column"{!! $item('bullets', $loop->index) !!}>
                                 <div class="column-num">{{ str_pad((string) ($n + 1), 2, '0', STR_PAD_LEFT) }}</div>
                                 <div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
                                 <div class="bullet-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
@@ -101,7 +102,7 @@
                     {{-- Два столбца пунктов с крупными номерами --}}
                     <div class="numbered">
                         @foreach ($bullets as $n => $b)
-                            <div class="numbered-item">
+                            <div class="numbered-item"{!! $item('bullets', $loop->index) !!}>
                                 <div class="numbered-num">{{ $n + 1 }}</div>
                                 <div>
                                     <div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
@@ -115,7 +116,7 @@
                 @default
                     <div class="bullets">
                         @foreach ($bullets as $n => $b)
-                            <div class="bullet">
+                            <div class="bullet"{!! $item('bullets', $loop->index) !!}>
                                 {!! $mark($b, $n) !!}
                                 <div>
                                     <div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>

@@ -43,6 +43,9 @@ const props = withDefaults(
         locked?: boolean;
         /** Кнопка «На весь экран» рядом со стрелками */
         presentable?: boolean;
+        /** Текст, с которым сейчас работает панель оформления: подсвечен,
+            и три точки у него не пропадают */
+        activeField?: { slide: number; path: string } | null;
         /** Редактор: тексты с data-edit правятся прямо на слайде */
         editable?: boolean;
     }>(),
@@ -67,6 +70,42 @@ const emit = defineEmits<{
     reorder: [{ from: number; to: number }];
     /* Нажали на график — данные правят в таблице */
     chart: [number];
+    /* Нажали на картинку слайда или «+ Картинка»: замена, удаление */
+    image: [number];
+    /* Кнопка меню слайда в углу: номер слайда и где кнопка на экране */
+    menu: [{ slide: number; left: number; top: number; bottom: number }];
+    /* Три точки у текста: панель оформления. computed — как текст
+       выглядит сейчас, чтобы кнопки показывали правду */
+    format: [
+        {
+            slide: number;
+            path: string;
+            left: number;
+            top: number;
+            bottom: number;
+            computed: {
+                bold: boolean;
+                italic: boolean;
+                underline: boolean;
+                strike: boolean;
+                align: string;
+                color: string;
+            };
+        },
+    ];
+    /* Кнопка ИИ рядом с карандашом: править этот слайд просьбой */
+    ai: [{ slide: number; left: number; top: number; bottom: number }];
+    /* Пункт убрали или добавили кнопкой на слайде */
+    items: [
+        {
+            slide: number;
+            list: 'bullets' | 'stats';
+            action: 'add' | 'remove';
+            index: number;
+            /** Сколько пунктов вмещает вёрстка слайда (data-max) */
+            max: number;
+        },
+    ];
 }>();
 
 /* Выделение гасит CSS в самой вёрстке; здесь закрываем остальные
@@ -335,7 +374,8 @@ const THUMB_WIDTH = 104;
 function thumbWidth(): number {
     if (!compact.value) return THUMB_WIDTH;
 
-    const available = window.innerWidth - 16 - 8; // поля панели и зазор
+    // поля панели, зазор и номера слева от двух миниатюр
+    const available = window.innerWidth - 16 - 8 - 2 * 18;
 
     return Math.max(120, Math.min(260, Math.floor(available / 2)));
 }
@@ -364,7 +404,8 @@ async function load() {
 
         // Человек печатает прямо на слайде: пересборка выбила бы курсор.
         // Новую вёрстку покажем, когда он уйдёт из поля
-        if (typingOnSlide()) {
+        // Открыта панель оформления — правку из неё показываем сразу
+        if (typingOnSlide() && !props.activeField) {
             renderPending = true;
             loading.value = false;
 
@@ -439,7 +480,20 @@ function render() {
         /* Значения здесь именно значениями, а не токенами: лента живёт
            в теневом корне, куда переменные страницы не достают.
            Индиго — акцент интерфейса, тёплый серый — линейка. */
+        .thumb { transition: border-color .15s, box-shadow .15s; }
+        .thumb .slide { transition: filter .15s; }
+        /* Наведение на миниатюру: синяя рамка и чуть светлее */
+        .thumb:hover { border-color: rgba(43, 74, 203, .6); box-shadow: 0 0 0 1px rgba(43, 74, 203, .6); }
+        .thumb:hover .slide { filter: brightness(1.06); }
         .thumb[aria-current="true"] { border-color: #2B4ACB; box-shadow: 0 0 0 1px #2B4ACB; }
+        /* Номер слайда — слева от миниатюры, тихо: просто цифра */
+        .thumb-row { display: flex; align-items: flex-start; gap: 4px; flex: none; }
+        .thumb-num {
+            width: 14px; flex: none; padding-top: 2px; text-align: right;
+            font: 500 11px/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+            color: #8A8F98; user-select: none;
+        }
+        .thumb-row:has(.thumb[aria-current="true"]) .thumb-num { color: #2B4ACB; }
         .thumb .slide { display: flex; transform-origin: top left; pointer-events: none; }
 
         /* Правка на слайде: тонкая рамка при наведении, плотнее — когда
@@ -447,18 +501,113 @@ function render() {
         [contenteditable] {
             cursor: text; outline: none; border-radius: 2px;
             -webkit-user-select: text !important; user-select: text !important;
-            transition: box-shadow .12s;
+            transition: box-shadow .12s, background-color .12s;
         }
-        [contenteditable]:hover { box-shadow: 0 0 0 1px rgba(43, 74, 203, .45); }
-        [contenteditable]:focus { box-shadow: 0 0 0 2px #2B4ACB; }
+        /* Рамка видна и на светлом, и на тёмном слайде: яркое кольцо
+           плюс полупрозрачный ореол и лёгкая подсветка фона */
+        [contenteditable]:hover {
+            box-shadow: 0 0 0 1.5px #4F6BF0, 0 0 0 4px rgba(79, 107, 240, .22);
+            background-color: rgba(79, 107, 240, .06);
+        }
+        [contenteditable]:focus {
+            box-shadow: 0 0 0 2px #4F6BF0, 0 0 0 5px rgba(79, 107, 240, .3);
+            background-color: rgba(79, 107, 240, .08);
+        }
         [contenteditable]:empty::before { content: '…'; opacity: .45; }
         [contenteditable][data-placeholder]:empty::before { content: attr(data-placeholder); }
         /* Подсказки для пустых строк видны только в правке */
         [data-placeholder]:empty:not([contenteditable]) { display: none; }
 
+        /* Три точки у текста — снаружи слайда, слева от блока */
+        .fx-handle {
+            position: fixed; z-index: 20; display: none;
+            width: 24px; height: 26px; padding: 0;
+            align-items: center; justify-content: center;
+            border: 1px solid rgba(19, 22, 26, .14); border-radius: 6px;
+            background: #fff; color: #5F6874; cursor: pointer;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .15);
+        }
+        .fx-handle:hover { color: #2B4ACB; border-color: #4F6BF0; }
+        /* Текст, который сейчас оформляют в панели */
+        .fx-target {
+            box-shadow: 0 0 0 2px #4F6BF0, 0 0 0 5px rgba(79, 107, 240, .3) !important;
+            background-color: rgba(79, 107, 240, .08) !important;
+        }
+        .fx-handle svg { width: 16px; height: 16px; }
+
+        /* Убрать и добавить пункт: появляются при наведении */
+        .edit-remove, .edit-add { display: none; }
+        .editing [data-item] { position: relative; }
+        .editing [data-item]:hover > .edit-remove { display: flex; }
+        /* «+ Пункт» виден всегда, пока правят: по наведению он
+           пропадал и появлялся, а после пересборки слайда браузер
+           не сразу замечал, что курсор всё ещё над ним */
+        .editing .slide > .edit-add { display: block; opacity: .55; transition: opacity .12s; }
+        .editing .slide:hover > .edit-add, .editing .slide > .edit-add:focus-visible { opacity: 1; }
+        .editing .slide:hover > .edit-image-add { display: block; }
+        .edit-image-add { display: none; }
+        /* Карандаш меню слайда — всегда в левом верхнем углу. Важность
+           нужна: на обложке у прямых детей слайда своё положение и ширина */
+        .edit-slide-tools { display: none !important; }
+        .editing .slide > .edit-slide-tools { display: flex !important; }
+        .slide > .edit-slide-tools {
+            position: absolute !important; top: 4mm !important; left: 4mm !important;
+            right: auto !important; bottom: auto !important;
+            width: auto !important; height: auto !important; margin: 0 !important;
+            z-index: 7 !important; gap: 2mm; align-items: center;
+        }
+        .edit-slide-menu {
+            display: flex; align-items: center; justify-content: center; gap: .8mm;
+            padding: 1.6mm 1.8mm; border-radius: 2.4mm; cursor: pointer;
+            border: 1px solid rgba(19, 22, 26, .12);
+            background: rgba(255, 255, 255, .96); color: #13161A;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+        }
+        .edit-slide-menu svg { width: 4.6mm; height: 4.6mm; }
+        .edit-slide-menu svg.chevron { width: 3.4mm; height: 3.4mm; opacity: .7; }
+        /* То же для «+ Пункт» и «+ Картинка»: на обложке их не растянуть */
+        .slide > .edit-add, .slide > .edit-image-add {
+            position: absolute !important; width: auto !important;
+            height: auto !important; margin: 0 !important; z-index: 6 !important;
+        }
+        /* Картинка на половину слайда: «+ Пункт» — под текстом, а не по
+           центру слайда, где он наезжал на номер страницы и на картинку */
+        .slide--image-right > .edit-add { left: 25% !important; }
+        .slide--image-left > .edit-add { left: 75% !important; }
+        .edit-slide-menu:hover { border-color: #4F6BF0; color: #2B4ACB; }
+        .edit-image-add {
+            position: absolute; top: 5mm; right: 5mm; z-index: 6;
+            padding: 2mm 5mm; border-radius: 3mm; cursor: pointer;
+            border: 1px dashed rgba(43, 74, 203, .8);
+            background: rgba(255, 255, 255, .94); color: #2B4ACB;
+            font: 600 10pt/1.2 system-ui, sans-serif;
+            box-shadow: 0 1px 6px rgba(0, 0, 0, .15);
+        }
+        .edit-remove {
+            position: absolute; top: 1mm; right: 1mm; z-index: 6;
+            width: 6mm; height: 6mm; padding: 0; border: 0; border-radius: 50%;
+            align-items: center; justify-content: center;
+            background: #2B4ACB; color: #fff; cursor: pointer;
+            font: 600 12pt/1 system-ui, sans-serif;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+        }
+        .edit-remove svg { display: block; width: 3.2mm; height: 3.2mm; }
+        .edit-add {
+            position: absolute; left: 50%; bottom: 5mm; z-index: 6;
+            transform: translateX(-50%);
+            padding: 2mm 5mm; border-radius: 3mm; cursor: pointer;
+            border: 1px dashed rgba(43, 74, 203, .8);
+            background: rgba(255, 255, 255, .94); color: #2B4ACB;
+            font: 600 10pt/1.2 system-ui, sans-serif;
+            box-shadow: 0 1px 6px rgba(0, 0, 0, .15);
+        }
+
         /* График правят таблицей: весь блок — одна кнопка */
         .editable-chart { cursor: pointer; border-radius: 4px; transition: box-shadow .12s; }
-        .editable-chart:hover { box-shadow: 0 0 0 1px rgba(43, 74, 203, .45); }
+        .editable-chart:hover {
+            box-shadow: 0 0 0 1.5px #4F6BF0, 0 0 0 4px rgba(79, 107, 240, .22);
+            background-color: rgba(79, 107, 240, .04);
+        }
 
         /* Перетаскивание миниатюр: куда встанет слайд */
         .thumb[draggable="true"] { cursor: grab; }
@@ -501,7 +650,10 @@ function render() {
         thumbs = [];
     }
 
-    if (props.editable) makeEditable(deck);
+    if (props.editable) {
+        makeEditable(deck);
+        pinActive();
+    }
 
     show(Math.min(props.active ?? index.value, slides.length - 1));
     fit();
@@ -562,6 +714,163 @@ function dragThumb(box: HTMLElement, i: number) {
     });
 }
 
+/* ---------- Пункты: убрать и добавить прямо на слайде ---------- */
+
+/*
+   У каждого пункта (data-item="bullets.2") — крестик в углу, у слайда
+   со списком — «+ Пункт» внизу. Видны при наведении. Последний пункт
+   не убрать, сверх того, что вмещает вёрстка (data-max), не добавить.
+*/
+function addItemControls(el: HTMLElement) {
+    el.querySelectorAll<HTMLElement>('.slide').forEach((slide) => {
+        // Меню слайда в левом верхнем углу: картинка и фон
+        const menu = document.createElement('button');
+        menu.type = 'button';
+        menu.className = 'edit-slide-menu';
+        menu.dataset.slideMenu = '';
+        menu.title = 'Картинка и фон слайда';
+        menu.setAttribute('aria-label', 'Картинка и фон слайда');
+        // Карандаш (как lucide pencil)
+        menu.innerHTML =
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg>';
+        const tools = document.createElement('div');
+        tools.className = 'edit-slide-tools';
+        tools.appendChild(menu);
+
+        // Рядом — ИИ: просьба или готовая подсказка для этого слайда
+        const ai = document.createElement('button');
+        ai.type = 'button';
+        ai.className = 'edit-slide-menu';
+        ai.dataset.slideAi = '';
+        ai.title = 'Править слайд через ИИ';
+        ai.setAttribute('aria-label', 'Править слайд через ИИ');
+        // Искры (Heroicons sparkles), того же цвета, что карандаш
+        ai.innerHTML =
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"/></svg>';
+        tools.appendChild(ai);
+
+        // Стрелка вниз у обеих кнопок: по клику — выпадающее меню
+        for (const button of [menu, ai]) {
+            button.insertAdjacentHTML(
+                'beforeend',
+                '<svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg>',
+            );
+        }
+
+        slide.appendChild(tools);
+
+        // Слайд без картинки, но вёрстка её принимает — «+ Картинка»
+        if (slide.dataset.canImage === '1') {
+            const picture = document.createElement('button');
+            picture.type = 'button';
+            picture.className = 'edit-image-add';
+            picture.dataset.imageAdd = '';
+            picture.textContent = '+ Картинка';
+            slide.appendChild(picture);
+        }
+
+        const list = slide.dataset.list;
+
+        if (list !== 'bullets' && list !== 'stats') return;
+
+        const items = slide.querySelectorAll<HTMLElement>(
+            `[data-item^="${list}."]`,
+        );
+        const max = Number(slide.dataset.max ?? 6);
+        const noun = list === 'stats' ? 'показатель' : 'пункт';
+
+        if (items.length > 1) {
+            items.forEach((item) => {
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'edit-remove';
+                remove.dataset.remove = item.dataset.item ?? '';
+                remove.title = `Убрать ${noun}`;
+                remove.setAttribute('aria-label', `Убрать ${noun}`);
+                // Крестик картинкой, а не символом «×»: у символа своя
+                // линия шрифта, и в кружке он съезжал вниз
+                remove.innerHTML =
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
+                item.appendChild(remove);
+            });
+        }
+
+        if (items.length < max) {
+            const add = document.createElement('button');
+            add.type = 'button';
+            add.className = 'edit-add';
+            add.dataset.add = `${list}.${items.length}`;
+            add.textContent = `+ ${noun[0].toUpperCase()}${noun.slice(1)}`;
+            slide.appendChild(add);
+        }
+    });
+}
+
+/*
+   Мгновенный отклик кнопок «×» и «+ Пункт»: правим DOM слайда сами,
+   а точная вёрстка с сервера придёт следом и заменит его. Возвращает
+   false, если менять нечего (последний пункт, вёрстка заполнена).
+*/
+function itemsOnSlide(
+    slide: HTMLElement,
+    list: string,
+    action: 'add' | 'remove',
+    index: number,
+    max: number,
+): boolean {
+    const items = Array.from(
+        slide.querySelectorAll<HTMLElement>(`[data-item^="${list}."]`),
+    );
+
+    if (action === 'remove') {
+        if (items.length <= 1) return false;
+
+        items[index]?.remove();
+    } else {
+        if (items.length >= max) return false;
+
+        const last = items[items.length - 1];
+
+        if (last) {
+            const copy = last.cloneNode(true) as HTMLElement;
+            copy.dataset.item = `${list}.${items.length}`;
+            copy.querySelectorAll('.edit-remove').forEach((b) => b.remove());
+            copy.querySelectorAll<HTMLElement>('[data-edit]').forEach(
+                (field) => {
+                    field.textContent = '';
+                    field.dataset.edit = (field.dataset.edit ?? '').replace(
+                        `${list}.${items.length - 1}.`,
+                        `${list}.${items.length}.`,
+                    );
+                },
+            );
+            // Номер у копии — следующий; значок и точку оставляем как есть,
+            // точную вёрстку пришлёт сервер
+            const mark = copy.querySelector<HTMLElement>('.bullet-mark');
+
+            if (
+                mark &&
+                !mark.querySelector('svg') &&
+                /^\d+$/.test(mark.textContent?.trim() ?? '')
+            ) {
+                mark.textContent = String(items.length + 1);
+            }
+
+            last.after(copy);
+        }
+    }
+
+    const count = items.length + (action === 'add' ? 1 : -1);
+    const add = slide.querySelector<HTMLElement>(':scope > .edit-add');
+
+    if (add) {
+        add.dataset.add = `${list}.${count}`;
+        add.hidden = count >= max;
+    }
+
+    return true;
+}
+
 /* ---------- Правка текста прямо на слайде ---------- */
 
 let renderPending = false;
@@ -579,6 +888,9 @@ function typingOnSlide(): boolean {
    человек не уйдёт из текста.
 */
 function setEditable(el: HTMLElement, on: boolean) {
+    // Кнопки «убрать» и «+ пункт» видны только в правке, не в показе
+    el.classList.toggle('editing', on);
+
     el.querySelectorAll<HTMLElement>('[data-edit]').forEach((field) => {
         if (on) {
             field.setAttribute('contenteditable', 'plaintext-only');
@@ -594,8 +906,165 @@ watch(presenting, (on) => {
     if (props.editable && deck) setEditable(deck, !on);
 });
 
+/* ---------- Три точки у текста: оформление блока ---------- */
+
+function toHex(rgb: string): string {
+    const m = rgb.match(/\d+/g);
+
+    if (!m || m.length < 3) return '#000000';
+
+    return (
+        '#' +
+        m
+            .slice(0, 3)
+            .map((n) => Number(n).toString(16).padStart(2, '0'))
+            .join('')
+    );
+}
+
+let pinActive: () => void = () => undefined;
+let onPageScroll: () => void = () => undefined;
+
+/* capture — чтобы ловить прокрутку любого контейнера, а не только окна:
+   страница может прокручиваться внутри обёртки макета */
+const pageScroll = () => onPageScroll();
+
+watch(
+    () => props.activeField,
+    () => pinActive(),
+    { deep: true },
+);
+
+function addFormatHandle(el: HTMLElement) {
+    if (!stageShadow) return;
+
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'fx-handle';
+    handle.dataset.fxHandle = '';
+    handle.title = 'Оформление текста';
+    handle.setAttribute('aria-label', 'Оформление текста');
+    handle.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
+    stageShadow.appendChild(handle);
+
+    let field: HTMLElement | null = null;
+    let hideTimer: number | undefined;
+
+    const hide = () => {
+        // Панель оформления открыта — точки остаются у её текста
+        if (props.activeField) return pinActive();
+
+        handle.style.display = 'none';
+        field = null;
+    };
+
+    const hideSoon = () => {
+        window.clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(hide, 450);
+    };
+
+    const place = (target: HTMLElement) => {
+        const box = target.getBoundingClientRect();
+
+        handle.style.display = 'flex';
+        handle.style.left = `${box.left - 30}px`;
+        handle.style.top = `${box.top + Math.min(box.height, 40) / 2 - 13}px`;
+    };
+
+    /* Подсветить текст панели и поставить точки рядом — после каждой
+       пересборки вёрстки заново: узлы новые */
+    pinActive = () => {
+        el.querySelectorAll('.fx-target').forEach((node) =>
+            node.classList.remove('fx-target'),
+        );
+
+        const active = props.activeField;
+
+        if (!active) {
+            handle.style.display = 'none';
+
+            return;
+        }
+
+        const target = el.querySelector<HTMLElement>(
+            `.slide[data-n="${active.slide}"] [data-edit="${CSS.escape(active.path)}"]`,
+        );
+
+        if (!target) return;
+
+        target.classList.add('fx-target');
+        field = target;
+        place(target);
+    };
+
+    el.addEventListener('mouseover', (event) => {
+        if (presenting.value) return;
+
+        const target = (event.target as HTMLElement).closest?.<HTMLElement>(
+            '[data-edit]',
+        );
+
+        // Пока открыта панель оформления, точки стоят у её текста
+        if (props.activeField) return;
+
+        // Ушли с текста на пустое место слайда — точки прячем
+        if (!target) return hideSoon();
+
+        window.clearTimeout(hideTimer);
+        field = target;
+        place(target);
+    });
+
+    el.addEventListener('mouseleave', hideSoon);
+    handle.addEventListener('mouseenter', () => window.clearTimeout(hideTimer));
+    handle.addEventListener('mouseleave', hideSoon);
+    // Прокрутили страницу — точки стоят там, где был текст: прячем, а у
+    // текста открытой панели оформления — переставляем следом за ним
+    onPageScroll = () => {
+        if (props.activeField) pinActive();
+        else hide();
+    };
+
+    handle.addEventListener('click', (event) => {
+        event.stopPropagation();
+
+        const slide = field?.closest<HTMLElement>('.slide')?.dataset.n;
+        const path = field?.dataset.edit;
+
+        if (!field || slide === undefined || !path) return;
+
+        // Курсор из текста убираем: пока он там, просмотр не пересобирается,
+        // и оформление из панели не было бы видно
+        (stageShadow?.activeElement as HTMLElement | null)?.blur?.();
+
+        const box = field.getBoundingClientRect();
+        const css = getComputedStyle(field);
+        const lines = css.textDecorationLine;
+
+        emit('format', {
+            slide: Number(slide),
+            path,
+            left: box.left,
+            top: box.top,
+            bottom: box.bottom,
+            computed: {
+                bold: Number(css.fontWeight) >= 600,
+                italic: css.fontStyle === 'italic',
+                underline: lines.includes('underline'),
+                strike: lines.includes('line-through'),
+                align: css.textAlign,
+                color: toHex(css.color),
+            },
+        });
+    });
+}
+
 function makeEditable(el: HTMLElement) {
     setEditable(el, !presenting.value);
+    addFormatHandle(el);
+
+    addItemControls(el);
 
     el.querySelectorAll<HTMLElement>('.chart-body').forEach((body) => {
         body.classList.add('editable-chart');
@@ -604,6 +1073,87 @@ function makeEditable(el: HTMLElement) {
 
     el.addEventListener('click', (event) => {
         if (presenting.value) return;
+
+        const menuButton = (event.target as HTMLElement).closest?.<HTMLElement>(
+            '[data-slide-menu], [data-slide-ai]',
+        );
+        const menuOf = menuButton?.closest<HTMLElement>('.slide')?.dataset.n;
+
+        if (menuButton && menuOf !== undefined) {
+            event.stopPropagation();
+
+            const box = menuButton.getBoundingClientRect();
+
+            const at = {
+                slide: Number(menuOf),
+                left: box.left,
+                top: box.top,
+                bottom: box.bottom,
+            };
+
+            if (menuButton.dataset.slideAi !== undefined) emit('ai', at);
+            else emit('menu', at);
+
+            return;
+        }
+
+        const picture = (event.target as HTMLElement).closest?.<HTMLElement>(
+            '[data-image-add]',
+        );
+        const pictureOf = picture?.closest<HTMLElement>('.slide')?.dataset.n;
+
+        if (picture && pictureOf !== undefined) {
+            event.stopPropagation();
+            emit('image', Number(pictureOf));
+
+            return;
+        }
+
+        const control = (event.target as HTMLElement).closest?.<HTMLElement>(
+            '[data-remove], [data-add]',
+        );
+        const owner = control?.closest<HTMLElement>('.slide')?.dataset.n;
+
+        if (control && owner !== undefined) {
+            event.stopPropagation();
+
+            const [list, index] = (
+                control.dataset.remove ??
+                control.dataset.add ??
+                ''
+            ).split('.');
+
+            if (list === 'bullets' || list === 'stats') {
+                const slideEl = control.closest<HTMLElement>('.slide');
+                const max = Number(slideEl?.dataset.max ?? 6);
+                const action = control.dataset.remove ? 'remove' : 'add';
+
+                // Сразу показываем результат на слайде, не дожидаясь
+                // вёрстки с сервера: иначе клик казался потерянным
+                if (
+                    slideEl &&
+                    !itemsOnSlide(
+                        slideEl,
+                        list,
+                        action,
+                        Number(index ?? 0),
+                        max,
+                    )
+                ) {
+                    return;
+                }
+
+                emit('items', {
+                    slide: Number(owner),
+                    list,
+                    action,
+                    index: Number(index ?? 0),
+                    max,
+                });
+            }
+
+            return;
+        }
 
         const body = (event.target as HTMLElement).closest?.('.chart-body');
         const slide = body?.closest<HTMLElement>('.slide')?.dataset.n;
@@ -701,7 +1251,15 @@ function buildThumbs() {
         });
 
         if (props.editable) dragThumb(box, i);
-        rail.appendChild(box);
+        const row = document.createElement('div');
+        row.className = 'thumb-row';
+
+        const num = document.createElement('span');
+        num.className = 'thumb-num';
+        num.textContent = String(i + 1);
+
+        row.append(num, box);
+        rail.appendChild(row);
         thumbs.push(box);
     });
 
@@ -824,12 +1382,27 @@ onMounted(() => {
 
     load();
     window.addEventListener('resize', fit);
+    document.addEventListener('scroll', pageScroll, {
+        capture: true,
+        passive: true,
+    });
+
+    // Колонка меняет ширину и без изменения окна: открыли чат, свернули
+    // меню. Тогда слайд нужно вписать заново, иначе он вылезает за край
+    if (root.value && 'ResizeObserver' in window) {
+        resizer = new ResizeObserver(() => fit());
+        resizer.observe(root.value);
+    }
     document.addEventListener('keydown', keys);
     document.addEventListener('fullscreenchange', onFullscreenChange);
     document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 });
 
+let resizer: ResizeObserver | null = null;
+
 onBeforeUnmount(() => {
+    resizer?.disconnect();
+    document.removeEventListener('scroll', pageScroll, { capture: true });
     media?.removeEventListener('change', onMediaChange);
     window.removeEventListener('resize', fit);
     document.removeEventListener('keydown', keys);
@@ -865,7 +1438,7 @@ onBeforeUnmount(() => {
             :class="
                 compact
                     ? 'bg-card fixed inset-x-0 bottom-0 z-50 max-h-[70vh] overflow-y-auto rounded-t-2xl border-t shadow-2xl'
-                    : 'bg-muted/70 border-rule w-[120px] flex-none overflow-y-auto border-r'
+                    : 'bg-muted/70 border-rule w-[140px] flex-none overflow-y-auto border-r'
             "
             :style="
                 compact

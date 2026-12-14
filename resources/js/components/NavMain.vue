@@ -32,7 +32,7 @@ function close() {
 </script>
 
 <template>
-    <SidebarGroup class="px-4 py-0">
+    <SidebarGroup class="px-4 py-0 group-data-[collapsible=icon]:px-3">
         <!-- Разрядка и верхний регистр — как в макете -->
         <SidebarGroupLabel
             class="h-auto px-1.5 pt-5 pb-2.5 text-xs font-semibold tracking-[0.1em] uppercase"
@@ -52,7 +52,7 @@ function close() {
                     as-child
                     :is-active="isCurrentUrl(item.href)"
                     :tooltip="item.title"
-                    class="hover:bg-sidebar-accent/90 data-[active=true]:[&>svg]:text-accent-foreground h-auto gap-[11px] rounded-[10px] px-3 py-[11px] text-base data-[active=true]:font-semibold data-[active=true]:shadow-[0_1px_2px_rgba(21,22,26,.06)] [&>svg]:size-[18px]"
+                    class="hover:bg-sidebar-accent/90 data-[active=true]:[&>svg]:text-accent-foreground h-auto gap-[11px] rounded-[10px] px-3 py-[11px] text-base group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! data-[active=true]:font-semibold data-[active=true]:shadow-[0_1px_2px_rgba(21,22,26,.06)] group-data-[collapsible=icon]:[&>span]:hidden [&>svg]:size-[18px]"
                 >
                     <Link :href="item.href" @click="close">
                         <component :is="item.icon" />

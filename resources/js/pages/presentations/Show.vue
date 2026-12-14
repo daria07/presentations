@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import {
+    applyMarker,
+    iconForNewBullet,
+    markerOf,
+    type Marker,
+} from '@/lib/bulletIcon';
+import Sparkles from '@/components/icons/AiSparkles.vue';
+import PaperPlane from '@/components/icons/PaperPlane.vue';
+import { useCompactSidebar } from '@/composables/useCompactSidebar';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import DeckViewer from '@/components/DeckViewer.vue';
 import PresentationReview from '@/components/PresentationReview.vue';
@@ -12,18 +21,47 @@ import {
     ChevronLeft,
     Ellipsis,
     Download,
+    ImageOff,
+    ImageUp,
     Link2,
     Lock,
     Maximize,
     Mic,
+    List,
+    Palette,
+    UserRound,
     Pencil,
     RotateCcw,
-    Sparkles,
+    AlignCenter,
+    AlignLeft,
+    AlignRight,
+    Bold,
+    Feather,
+    Italic,
+    Languages,
+    Strikethrough,
+    Underline,
+    SpellCheck,
     Trash2,
+    WandSparkles,
+    ChartLine,
+    AlignJustify,
+    Equal,
+    MessageCircleMore,
+    Crosshair,
     Redo2,
     Undo2,
+    X,
+    MessageSquareText,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+} from 'vue';
 import { goal } from '@/lib/metrika';
 import { Button } from '@/components/ui/button';
 import {
@@ -83,14 +121,35 @@ type OutlineSlide = {
     layout: string;
     heading: string;
     subheading?: string | null;
-    bullets?: { title: string; text: string; icon?: string | null }[];
+    bullets?: {
+        title: string;
+        text: string;
+        icon?: string | null;
+        icon_was?: string | null;
+    }[];
     stats?: { value: string; label: string }[];
     quote?: { text: string; author: string } | null;
     chart?: ChartData | null;
     author?: string | null;
     eyebrow?: string | null;
+    image?: SlideImage | null;
+    /** Свой цвет фона слайда, #RRGGBB */
+    background?: string | null;
     hidden?: boolean;
+    /** Маркеры пунктов: значки, номера или точки */
+    marker?: string | null;
     [key: string]: unknown;
+};
+
+/* Картинка слайда: путь к файлу и что на ней (сцена для ИИ) */
+type SlideImage = {
+    path?: string | null;
+    side?: string | null;
+    scene?: string | null;
+    format?: string | null;
+    /** Загрузил сам человек — без подписи «создана нейросетью» */
+    own?: boolean;
+    failed?: boolean;
 };
 
 type Outline = {
@@ -114,6 +173,8 @@ type Presentation = {
     /* Слайды, пока презентация собирается: картинки появляются по одной */
     draftPreviewUrl?: string | null;
     isReady: boolean;
+    /** Готова, после правки печатается новый PDF: страница как у готовой */
+    reprinting?: boolean;
     /** null — слайда с источниками нет; иначе показан ли он */
     sourcesSlide: boolean | null;
     steps: Step[] | null;
@@ -149,6 +210,9 @@ const props = defineProps<{
     /* Цена самой дешёвой покупки с учётом скидки, без «₽» */
     entryPrice: string;
 }>();
+
+/* Слайдам — больше места: меню на этой странице свёрнуто до иконок */
+useCompactSidebar();
 
 defineOptions({
     layout: {
@@ -334,6 +398,10 @@ onMounted(() => {
     if (current.value.isPending) {
         startPolling();
     }
+
+    // Открыли страницу, пока печатается файл после правки: слайды уже
+    // показываем, а «Скачать» и «Поделиться» придерживаем до нового файла
+    if (current.value.reprinting) void waitForFile();
 });
 
 onBeforeUnmount(stopPolling);
@@ -379,7 +447,7 @@ async function waitForFile() {
 
             if (request !== lookRequest) return;
 
-            if (!fresh.isPending) {
+            if (!fresh.isPending && !fresh.reprinting) {
                 // Забираем свежие ссылки, оформление на экране не трогаем:
                 // человек уже видит то, что выбрал, и обе оси выбирает он
                 current.value = {
@@ -557,7 +625,7 @@ function toggleSources(visible: boolean) {
 */
 const lockedActions = [
     { label: 'На весь экран', icon: Maximize, primary: false },
-    { label: 'Ссылка', icon: Link2, primary: false },
+    { label: 'Поделиться', icon: Link2, primary: false },
     { label: 'Речь докладчика', icon: Mic, primary: false },
     { label: 'Скачать PDF', icon: Download, primary: true },
 ];
@@ -643,8 +711,14 @@ function syncDraft(outline: Outline | null) {
     void refreshPreview();
 }
 
+/* Номер последнего запроса превью: при частых кликах ответы приходят
+   вразнобой, и старый не должен затереть свежий */
+let previewSeq = 0;
+
 async function refreshPreview() {
     if (!draft.value || !current.value.previewUrl) return;
+
+    const seq = ++previewSeq;
 
     try {
         const response = await fetch(current.value.previewUrl, {
@@ -660,7 +734,9 @@ async function refreshPreview() {
             }),
         });
 
-        if (response.ok) previewHtml.value = await response.text();
+        const html = response.ok ? await response.text() : null;
+
+        if (html !== null && seq === previewSeq) previewHtml.value = html;
     } catch {
         // Превью не обновилось — на экране остаётся прежнее
     }
@@ -678,7 +754,11 @@ function changed(now = false) {
     saveTimer = window.setTimeout(() => save(), SAVE_DELAY);
 }
 
-async function save(fromAi = false, keepalive = false) {
+async function save(
+    fromAi = false,
+    keepalive = false,
+    aiEdit: number | null = null,
+) {
     if (!draft.value) return;
 
     window.clearTimeout(saveTimer);
@@ -690,6 +770,8 @@ async function save(fromAi = false, keepalive = false) {
         subtitle: draft.value.subtitle ?? null,
         slides: draft.value.slides,
         fromAi,
+        // Правка из чата: сервер запомнит версию «до неё» для «Вернуть как было»
+        aiEdit,
     };
 
     saveState.value = 'saving';
@@ -773,6 +855,897 @@ function editOnSlide(change: { slide: number; path: string; value: string }) {
     }
 
     changed();
+}
+
+/* Пункт или показатель убрали или добавили кнопкой на слайде */
+function onItems(change: {
+    slide: number;
+    list: 'bullets' | 'stats';
+    action: 'add' | 'remove';
+    index: number;
+    max?: number;
+}) {
+    const slide = draft.value?.slides?.[change.slide];
+
+    if (!slide) return;
+
+    if (change.list === 'bullets') {
+        const list = (slide.bullets ??= []);
+
+        if (change.action === 'remove' && list.length > 1) {
+            list.splice(change.index, 1);
+        } else if (change.action === 'add' && list.length < (change.max ?? 6)) {
+            list.push({
+                title: '',
+                text: '',
+                icon: iconForNewBullet(list, slide.marker ?? null),
+            });
+        }
+    } else {
+        const list = (slide.stats ??= []);
+
+        if (change.action === 'remove' && list.length > 1) {
+            list.splice(change.index, 1);
+        } else if (
+            change.action === 'add' &&
+            list.length < Math.min(change.max ?? 4, 4)
+        ) {
+            list.push({ value: '', label: '' });
+        }
+    }
+
+    changed(true);
+}
+
+/* ---------- Картинка слайда: своя, нарисовать ИИ, убрать ---------- */
+
+const imageSlide = ref<number | null>(null);
+const imageScene = ref('');
+const imageBusy = ref<'upload' | 'draw' | null>(null);
+const imageError = ref<string | null>(null);
+const imageInput = ref<HTMLInputElement | null>(null);
+let imageTimer: number | undefined;
+
+onBeforeUnmount(() => window.clearTimeout(imageTimer));
+
+const imageTarget = computed(() =>
+    imageSlide.value === null
+        ? null
+        : (draft.value?.slides?.[imageSlide.value] ?? null),
+);
+
+const imageHas = computed(() => !!imageTarget.value?.image?.path);
+
+/* Расположение, выбранное в меню слайда до того, как картинка появилась */
+const imagePendingSide = ref<string | null>(null);
+
+function openImage(slide: number, side: string | null = null) {
+    imagePendingSide.value = side;
+    imageSlide.value = slide;
+    imageScene.value = '';
+    imageError.value = null;
+}
+
+/* Куда встаёт картинка: на обложке — фоном, на остальных — справа */
+function sideOf(slide: OutlineSlide): string {
+    return (
+        imagePendingSide.value ??
+        slide.image?.side ??
+        (slide.layout === 'title' ? 'cover' : 'right')
+    );
+}
+
+function putImage(index: number, image: SlideImage) {
+    const slide = draft.value?.slides?.[index];
+
+    if (!slide) return;
+
+    slide.image = { ...image, side: image.side ?? sideOf(slide) };
+    imagePendingSide.value = null;
+
+    // На обложке картинку брали под выбранную раскладку
+    if (slide.layout === 'title') {
+        const variant = String(slide.variant ?? '');
+
+        if (pendingCover.value) slide.variant = pendingCover.value;
+        else if (variant === 'plain' || variant === 'center-plain')
+            slide.variant = 'photo';
+
+        pendingCover.value = null;
+    }
+    changed(true);
+}
+
+/* ---------- Меню слайда: расположение картинки и фон ---------- */
+
+const IMAGE_LAYOUTS = ['bullets', 'quote', 'bignumber'];
+
+const POSITIONS = [
+    { key: 'none', label: 'Без картинки' },
+    { key: 'left', label: 'Слева' },
+    { key: 'right', label: 'Справа' },
+    { key: 'background', label: 'Фоном' },
+] as const;
+
+const slideMenu = ref<{ slide: number; left: number; top: number } | null>(
+    null,
+);
+const slideMenuEl = ref<HTMLElement | null>(null);
+
+const menuSlide = computed(() =>
+    slideMenu.value === null
+        ? null
+        : (draft.value?.slides?.[slideMenu.value.slide] ?? null),
+);
+
+/* Обложка: раскладки LayoutVariants::COVERS_PHOTO и «без фото» */
+const COVER_POSITIONS = [
+    { key: 'plain', label: 'Без картинки' },
+    { key: 'photo', label: 'Фото фоном, текст слева' },
+    { key: 'split', label: 'Пополам' },
+    { key: 'bottom', label: 'Фото фоном, текст внизу' },
+    { key: 'center', label: 'Фото фоном, текст по центру' },
+] as const;
+
+const COVER_PHOTO = ['photo', 'split', 'bottom', 'center'];
+
+const coverPosition = computed(() => {
+    const slide = menuSlide.value;
+    const variant = String(slide?.variant ?? '');
+
+    if (
+        !slide?.image?.path ||
+        variant === 'plain' ||
+        variant === 'center-plain'
+    ) {
+        return 'plain';
+    }
+
+    return COVER_PHOTO.includes(variant) ? variant : 'photo';
+});
+
+/* Раскладка обложки, выбранная до того, как появилась картинка */
+const pendingCover = ref<string | null>(null);
+
+function setCover(key: string) {
+    const index = slideMenu.value?.slide;
+    const slide = menuSlide.value;
+
+    if (index === undefined || !slide) return;
+
+    // Без картинки — прячем фото, но не удаляем: можно вернуть кликом
+    if (key === 'plain') {
+        slide.variant = 'plain';
+        changed(true);
+
+        return;
+    }
+
+    if (!slide.image?.path) {
+        pendingCover.value = key;
+        closeSlideMenu();
+        openImage(index, 'cover');
+
+        return;
+    }
+
+    slide.variant = key;
+    changed(true);
+}
+
+/* Где сейчас картинка: на половине слайда, фоном или её нет */
+const menuPosition = computed(() => {
+    const slide = menuSlide.value;
+
+    if (!slide?.image?.path) return 'none';
+
+    return slide.image.side === 'left' || slide.image.side === 'background'
+        ? slide.image.side
+        : 'right';
+});
+
+const MENU_WIDTH = 320;
+
+function openSlideMenu(at: {
+    slide: number;
+    left: number;
+    top: number;
+    bottom: number;
+}) {
+    // Повторный клик по той же кнопке — закрыть
+    if (slideMenu.value?.slide === at.slide) return closeSlideMenu();
+
+    fxBar.value = null;
+    aiMenu.value = null;
+    slideMenu.value = {
+        slide: at.slide,
+        left: Math.max(
+            8,
+            Math.min(at.left, window.innerWidth - MENU_WIDTH - 8),
+        ),
+        top: at.bottom + 8,
+    };
+}
+
+function closeSlideMenu() {
+    slideMenu.value = null;
+}
+
+/*
+   Всплывающие панели слайда (меню, ИИ, оформление) вешаем в <body>
+   через Teleport — только в браузере, после монтирования. Страница
+   приходит отрисованной с сервера, и Teleport при «оживлении» ищет
+   в <body> свои метки, которых там нет: Vue ломался на insertBefore,
+   и кнопки переставали работать до перезагрузки.
+*/
+const clientReady = ref(false);
+
+onMounted(() => (clientReady.value = true));
+
+/* ---------- Оформление текста: панель по трём точкам ---------- */
+
+type FxStyle = {
+    size?: string;
+    color?: string;
+    bold?: boolean;
+    italic?: boolean;
+    underline?: boolean;
+    strike?: boolean;
+    align?: string;
+};
+
+type FxComputed = {
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+    strike: boolean;
+    align: string;
+    color: string;
+};
+
+const FX_SIZES = [
+    { key: 'sm', label: 'Мелкий' },
+    { key: 'md', label: 'Обычный' },
+    { key: 'lg', label: 'Крупный' },
+    { key: 'xl', label: 'Очень крупный' },
+];
+
+const fxBar = ref<{
+    slide: number;
+    path: string;
+    left: number;
+    top: number;
+    bottom: number;
+    computed: FxComputed;
+} | null>(null);
+const fxBarEl = ref<HTMLElement | null>(null);
+
+function openFx(at: {
+    slide: number;
+    path: string;
+    left: number;
+    top: number;
+    bottom: number;
+    computed: FxComputed;
+}) {
+    if (fxBar.value?.slide === at.slide && fxBar.value.path === at.path) {
+        return closeFx();
+    }
+
+    closeSlideMenu();
+    closeAiMenu();
+    fxBar.value = {
+        ...at,
+        left: Math.max(8, Math.min(at.left, window.innerWidth - 560 - 8)),
+        top: Math.max(8, at.top - 60),
+    };
+}
+
+function closeFx() {
+    fxBar.value = null;
+}
+
+/*
+   Где лежит оформление текста: у полей слайда — slide.style.heading,
+   у цитаты — quote.style.text, у пункта — bullets[1].style.title.
+   create — завести пустые объекты, если их ещё нет.
+*/
+function fxOf(create = false): FxStyle | null {
+    const bar = fxBar.value;
+    const slide = bar ? draft.value?.slides?.[bar.slide] : null;
+
+    if (!bar || !slide) return null;
+
+    const parts = bar.path.split('.');
+    const field = parts[parts.length - 1];
+    let owner: Record<string, unknown> | null = null;
+
+    if (parts.length === 1) owner = slide;
+    else if (parts.length === 2)
+        owner = (slide[parts[0]] as Record<string, unknown> | null) ?? null;
+    else {
+        const list = slide[parts[0]] as Record<string, unknown>[] | undefined;
+        owner = list?.[Number(parts[1])] ?? null;
+    }
+
+    if (!owner) return null;
+
+    /*
+       Пустой объект PHP сохраняет как пустой массив: с сервера приходит
+       style: [] или {subheading: []}. Свойства, записанные в массив,
+       JSON потом молча выбрасывает — оформление терялось при отправке.
+       Поэтому всё, что не простой объект, заменяем на объект.
+    */
+    const isObject = (value: unknown): value is Record<string, unknown> =>
+        typeof value === 'object' && value !== null && !Array.isArray(value);
+
+    if (!create) {
+        const styles = isObject(owner.style) ? owner.style : null;
+        const own = styles?.[field];
+
+        return isObject(own) ? (own as FxStyle) : null;
+    }
+
+    if (!isObject(owner.style)) owner.style = {};
+
+    const ensured = owner.style as Record<string, unknown>;
+
+    if (!isObject(ensured[field])) ensured[field] = {};
+
+    return ensured[field] as FxStyle;
+}
+
+const fx = computed<FxStyle>(() => fxOf() ?? {});
+
+function fxActive(key: 'bold' | 'italic' | 'underline' | 'strike'): boolean {
+    return fx.value[key] ?? fxBar.value?.computed[key] ?? false;
+}
+
+const fxAlign = computed(() => {
+    const align = fx.value.align ?? fxBar.value?.computed.align ?? 'left';
+
+    return align === 'start' ? 'left' : align === 'end' ? 'right' : align;
+});
+
+function setFx(key: keyof FxStyle, value: string | boolean | null) {
+    const style = fxOf(true);
+
+    if (!style) return;
+
+    if (value === null) delete style[key];
+    else (style as Record<string, string | boolean>)[key] = value;
+
+    // Пустое оформление не храним вовсе — иначе на сервере оно станет []
+    pruneFx();
+    changed(true);
+}
+
+/* Убирает пустые записи оформления у текущего текста */
+function pruneFx() {
+    const bar = fxBar.value;
+    const slide = bar ? draft.value?.slides?.[bar.slide] : null;
+
+    if (!bar || !slide) return;
+
+    const parts = bar.path.split('.');
+    const owner = (
+        parts.length === 1
+            ? slide
+            : parts.length === 2
+              ? slide[parts[0]]
+              : (slide[parts[0]] as unknown[] | undefined)?.[Number(parts[1])]
+    ) as Record<string, unknown> | null | undefined;
+    const styles = owner?.style as Record<string, object> | undefined;
+
+    if (!owner || !styles || Array.isArray(styles)) return;
+
+    for (const [name, value] of Object.entries(styles)) {
+        if (!value || Object.keys(value).length === 0) delete styles[name];
+    }
+
+    if (Object.keys(styles).length === 0) delete owner.style;
+}
+
+function toggleFx(key: 'bold' | 'italic' | 'underline' | 'strike') {
+    setFx(key, !fxActive(key));
+}
+
+/* ---------- ИИ на слайде: своя просьба или готовая подсказка ---------- */
+
+const aiMenu = ref<{ slide: number; left: number; top: number } | null>(null);
+const aiMenuEl = ref<HTMLElement | null>(null);
+const aiMenuText = ref('');
+
+/* Готовые просьбы: правят только этот слайд, тратят одну ИИ-правку */
+const AI_WRITING = [
+    {
+        label: 'Улучшить текст',
+        icon: Feather,
+        text: 'Улучши текст слайда: яснее и живее, тот же смысл и объём',
+    },
+    {
+        label: 'Исправить ошибки',
+        icon: SpellCheck,
+        text: 'Исправь орфографию, пунктуацию и грамматику на слайде, больше ничего не меняй',
+    },
+    {
+        label: 'Перевести',
+        icon: Languages,
+        text: 'Переведи слайд на английский язык',
+        fill: true,
+    },
+    {
+        label: 'Длиннее',
+        icon: AlignJustify,
+        text: 'Сделай текст слайда подробнее: раскрой пункты, добавь пояснения',
+    },
+    {
+        label: 'Короче',
+        icon: Equal,
+        text: 'Сделай текст слайда короче: только главное',
+    },
+    {
+        label: 'Проще',
+        icon: MessageCircleMore,
+        text: 'Перепиши слайд проще и понятнее, без сложных слов',
+    },
+    {
+        label: 'Конкретнее',
+        icon: Crosshair,
+        text: 'Сделай слайд конкретнее: факты, примеры и числа вместо общих слов',
+    },
+] as const;
+
+const AI_VISUAL = [
+    {
+        label: 'Нагляднее',
+        icon: WandSparkles,
+        text: 'Сделай слайд нагляднее: короткие формулировки, подходящая раскладка — карточки, шаги или числа, значки у пунктов',
+    },
+    { label: 'Добавить картинку', icon: ImageUp, image: true },
+    {
+        label: 'Добавить график',
+        icon: ChartLine,
+        text: 'Преврати слайд в график, если в нём есть числа или ряд значений; чисел нет — не выдумывай и объясни в note',
+    },
+] as const;
+
+function openAiMenu(at: {
+    slide: number;
+    left: number;
+    top: number;
+    bottom: number;
+}) {
+    if (aiMenu.value?.slide === at.slide) return closeAiMenu();
+
+    closeSlideMenu();
+    fxBar.value = null;
+    aiMenuText.value = '';
+    aiMenu.value = {
+        slide: at.slide,
+        left: Math.max(8, Math.min(at.left, window.innerWidth - 440 - 8)),
+        top: at.bottom + 8,
+    };
+}
+
+function closeAiMenu() {
+    aiMenu.value = null;
+}
+
+function aiOnSlide(text: string) {
+    const index = aiMenu.value?.slide;
+
+    if (index === undefined || !text.trim()) return;
+
+    closeAiMenu();
+    void askAi(text, index);
+}
+
+function aiQuick(item: { text?: string; image?: boolean; fill?: boolean }) {
+    const index = aiMenu.value?.slide;
+
+    if (index === undefined) return;
+
+    if (item.image) {
+        closeAiMenu();
+        openImage(index);
+
+        return;
+    }
+
+    // «Перевести» — подставляем в поле: язык человек поправит сам
+    if (item.fill) {
+        aiMenuText.value = item.text ?? '';
+
+        return;
+    }
+
+    aiOnSlide(item.text ?? '');
+}
+
+function setPosition(key: string) {
+    const index = slideMenu.value?.slide;
+    const slide = menuSlide.value;
+
+    if (index === undefined || !slide) return;
+
+    if (key === 'none') {
+        if (slide.image) {
+            slide.image = null;
+            changed(true);
+        }
+
+        return;
+    }
+
+    // Картинки ещё нет — сначала её нужно взять: загрузить или нарисовать
+    if (!slide.image?.path) {
+        closeSlideMenu();
+        openImage(index, key);
+
+        return;
+    }
+
+    slide.image = { ...slide.image, side: key };
+    changed(true);
+}
+
+function editImageFromMenu() {
+    const index = slideMenu.value?.slide;
+
+    closeSlideMenu();
+
+    if (index !== undefined) openImage(index);
+}
+
+function removeImageFromMenu() {
+    const slide = menuSlide.value;
+
+    if (!slide?.image) return;
+
+    slide.image = null;
+    changed(true);
+}
+
+/* Маркеры пунктов: значки, номера, точки. В раскладках «колонки» и
+   «нумерованные карточки» маркеров нет — там выбор не показываем.
+   В «Процессе» номер этапа есть всегда, а в «Матрице» номеров нет —
+   там значки только включают и выключают */
+const MARKERS: { key: Marker; label: string }[] = [
+    { key: 'icon', label: 'Иконки' },
+    { key: 'number', label: 'Номера' },
+    { key: 'dot', label: 'Точки' },
+];
+
+const ICON_TOGGLE: { key: Marker; label: string }[] = [
+    { key: 'icon', label: 'Иконки' },
+    { key: 'number', label: 'Без иконок' },
+];
+
+/* Этапы процесса: иконка, номер или ничего */
+const PROCESS_MARKERS: { key: Marker; label: string }[] = [
+    { key: 'icon', label: 'Иконки' },
+    { key: 'number', label: 'Номера' },
+    { key: 'none', label: 'Пусто' },
+];
+
+const menuMarkers = computed(() => {
+    const layout = menuSlide.value?.layout;
+
+    if (layout === 'bullets') return MARKERS;
+
+    return layout === 'process' ? PROCESS_MARKERS : ICON_TOGGLE;
+});
+
+const menuHasMarkers = computed(() => {
+    const slide = menuSlide.value;
+
+    if (!slide || !(slide.bullets ?? []).length) return false;
+
+    if (slide.layout === 'process' || slide.layout === 'matrix') return true;
+
+    if (slide.layout !== 'bullets') return false;
+
+    // С картинкой на половину слайда пункты всегда идут списком
+    const half = !!slide.image?.path && slide.image.side !== 'background';
+
+    return (
+        half || !['numbered', 'columns'].includes(String(slide.variant ?? ''))
+    );
+});
+
+const menuMarker = computed(() =>
+    menuSlide.value ? markerOf(menuSlide.value) : 'number',
+);
+
+function setMarker(kind: Marker) {
+    const slide = menuSlide.value;
+
+    if (!slide || menuMarker.value === kind) return;
+
+    applyMarker(slide, kind);
+    changed(true);
+}
+
+/* Строка авторства на обложке: пустая — строки на слайде нет */
+const authorInput = ref<HTMLInputElement | null>(null);
+const authorOpen = ref(false);
+
+watch(slideMenu, () => {
+    authorOpen.value = !!menuSlide.value?.author;
+});
+
+async function addAuthor() {
+    authorOpen.value = true;
+    await nextTick();
+    authorInput.value?.focus();
+}
+
+function setAuthor(value: string) {
+    const slide = menuSlide.value;
+
+    if (!slide) return;
+
+    slide.author = value.trim() === '' ? null : value;
+    changed();
+}
+
+function removeAuthor() {
+    const slide = menuSlide.value;
+
+    if (!slide) return;
+
+    slide.author = null;
+    authorOpen.value = false;
+    changed(true);
+}
+
+function setBackground(color: string | null) {
+    const slide = menuSlide.value;
+
+    if (!slide) return;
+
+    slide.background = color;
+    changed();
+}
+
+/* Закрываем по клику мимо меню, Esc и прокрутке страницы */
+function onMenuOutside(event: PointerEvent) {
+    const path = event.composedPath();
+
+    // Нажали на саму кнопку меню — открыть или закрыть решит её клик
+    const onToggle = path.some(
+        (node) =>
+            node instanceof HTMLElement &&
+            (node.dataset.slideMenu !== undefined ||
+                node.dataset.slideAi !== undefined ||
+                node.dataset.fxHandle !== undefined),
+    );
+
+    if (onToggle) return;
+
+    if (
+        slideMenu.value &&
+        slideMenuEl.value &&
+        !path.includes(slideMenuEl.value)
+    ) {
+        closeSlideMenu();
+    }
+
+    if (aiMenu.value && aiMenuEl.value && !path.includes(aiMenuEl.value)) {
+        closeAiMenu();
+    }
+
+    if (fxBar.value && fxBarEl.value && !path.includes(fxBarEl.value)) {
+        closeFx();
+    }
+}
+
+/* Всплывающие меню привязаны к месту на экране: прокрутили — закрываем.
+   Прокрутку внутри самих меню и чата не считаем */
+function closeMenusOnScroll(event: Event) {
+    const target = event.target as Node | null;
+    const inside = [
+        slideMenuEl.value,
+        aiMenuEl.value,
+        fxBarEl.value,
+        chatList.value,
+    ].some((el) => el && target && el.contains(target));
+
+    if (inside) return;
+
+    closeSlideMenu();
+    closeAiMenu();
+    closeFx();
+}
+
+function onMenuKey(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+        closeSlideMenu();
+        closeAiMenu();
+        closeFx();
+    }
+}
+
+onMounted(() => {
+    document.addEventListener('pointerdown', onMenuOutside, true);
+    document.addEventListener('keydown', onMenuKey);
+    // Прокрутка любого контейнера (capture): страница может прокручиваться
+    // не окном, а обёрткой макета — тогда window о ней не узнаёт
+    document.addEventListener('scroll', closeMenusOnScroll, {
+        capture: true,
+        passive: true,
+    });
+});
+
+onBeforeUnmount(() => {
+    document.removeEventListener('pointerdown', onMenuOutside, true);
+    document.removeEventListener('keydown', onMenuKey);
+    document.removeEventListener('scroll', closeMenusOnScroll, {
+        capture: true,
+    });
+});
+
+function removeImageOnSlide() {
+    const slide = imageTarget.value;
+
+    if (!slide) return;
+
+    slide.image = null;
+    imageSlide.value = null;
+    changed(true);
+}
+
+async function uploadImage(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    const index = imageSlide.value;
+
+    input.value = '';
+
+    if (!file || index === null) return;
+
+    imageBusy.value = 'upload';
+    imageError.value = null;
+
+    const form = new FormData();
+    form.append('image', file);
+    form.append('slide', String(index));
+
+    try {
+        const response = await fetch(
+            `/presentations/${current.value.id}/images`,
+            {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': xsrf(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: form,
+            },
+        );
+        const body = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            imageError.value =
+                body?.errors?.image?.[0] ??
+                body?.message ??
+                'Не получилось загрузить картинку.';
+
+            return;
+        }
+
+        const slide = draft.value?.slides?.[index];
+
+        putImage(index, {
+            path: body.path,
+            side: slide ? sideOf(slide) : null,
+            own: true,
+        });
+        imageSlide.value = null;
+    } catch {
+        imageError.value = 'Нет связи. Попробуйте ещё раз.';
+    } finally {
+        imageBusy.value = null;
+    }
+}
+
+async function drawImage() {
+    const index = imageSlide.value;
+    const slide = imageTarget.value;
+
+    if (index === null || !slide || aiLeft.value < 1) return;
+
+    imageBusy.value = 'draw';
+    imageError.value = null;
+
+    try {
+        const response = await fetch(
+            `/presentations/${current.value.id}/ai-images`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': xsrf(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    slide: index,
+                    scene: imageScene.value.trim() || null,
+                    // Без описания — по прежней сцене, а её нет — по заголовку
+                    previous: slide.image?.own
+                        ? null
+                        : (slide.image?.scene ?? null),
+                    heading: slide.heading,
+                    side: sideOf(slide),
+                    format: slide.image?.format ?? null,
+                }),
+            },
+        );
+        const body = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            imageError.value =
+                body?.message === 'Too Many Attempts.'
+                    ? 'Слишком много запросов подряд — подождите минуту.'
+                    : (body?.message ?? 'Не получилось отправить.');
+            imageBusy.value = null;
+
+            return;
+        }
+
+        aiLeft.value = body.left;
+        chatOpen.value = true;
+        void loadChat();
+        pollImage(body.id, index, Date.now());
+    } catch {
+        imageError.value = 'Нет связи. Попробуйте ещё раз.';
+        imageBusy.value = null;
+    }
+}
+
+/* Рисуется до минуты-двух: окно можно закрыть, картинка встанет сама */
+function pollImage(id: number, index: number, startedAt: number) {
+    imageTimer = window.setTimeout(async () => {
+        try {
+            const response = await fetch(
+                `/presentations/${current.value.id}/ai-edits/${id}`,
+                { headers: { Accept: 'application/json' } },
+            );
+            const body = await response.json();
+
+            if (body.status === 'pending') {
+                if (Date.now() - startedAt > AI_POLL_LIMIT_MS) {
+                    imageError.value =
+                        'Картинка рисуется дольше обычного. Обновите страницу через минуту.';
+                    imageBusy.value = null;
+
+                    return;
+                }
+
+                return pollImage(id, index, startedAt);
+            }
+
+            aiLeft.value = body.left;
+            imageBusy.value = null;
+
+            if (body.status !== 'done' || !body.result?.image) {
+                imageError.value = body.error ?? 'Не получилось нарисовать.';
+
+                return;
+            }
+
+            putImage(index, body.result.image as SlideImage);
+            await save(true, false, id);
+            void loadChat();
+
+            if (imageSlide.value === index) imageSlide.value = null;
+        } catch {
+            pollImage(id, index, startedAt);
+        }
+    }, AI_POLL_MS);
 }
 
 /* Номера в просмотре — без скрытых слайдов; в структуре — со скрытыми */
@@ -965,8 +1938,12 @@ const AI_POLL_LIMIT_MS = 4 * 60 * 1000;
 
 onBeforeUnmount(() => window.clearTimeout(aiTimer));
 
-async function askAi() {
-    const instruction = aiInstruction.value.trim();
+/*
+   text и slide — когда просьба пришла из меню ИИ на самом слайде:
+   там своё поле и подсказки, и правится только этот слайд
+*/
+async function askAi(text?: string, slideIndex?: number) {
+    const instruction = (text ?? aiInstruction.value).trim();
 
     if (!draft.value || !instruction || aiPending.value || aiLeft.value < 1) {
         return;
@@ -991,9 +1968,10 @@ async function askAi() {
                 body: JSON.stringify({
                     instruction,
                     slide:
-                        aiScope.value === 'slide'
+                        slideIndex ??
+                        (aiScope.value === 'slide'
                             ? (visible.value[viewIndex.value] ?? 0)
-                            : null,
+                            : null),
                     title: draft.value.title ?? current.value.title,
                     subtitle: draft.value.subtitle ?? null,
                     slides: draft.value.slides,
@@ -1015,10 +1993,62 @@ async function askAi() {
         }
 
         aiLeft.value = body.left;
+        chatOpen.value = true;
+        void loadChat();
         pollAi(body.id, Date.now());
     } catch {
         aiError.value = 'Нет связи. Попробуйте ещё раз.';
         aiPending.value = false;
+    }
+}
+
+/* Результат правки — на слайды и сразу в сохранение: не понравился — «Отменить» */
+async function applyAiResult(
+    id: number,
+    result: { title?: string; slides?: OutlineSlide[]; note?: string | null },
+) {
+    if (!draft.value || !result.slides) return;
+
+    draft.value = {
+        ...draft.value,
+        title: result.title || draft.value.title,
+        slides: result.slides,
+    };
+    aiDone.value = true;
+    aiNote.value = result.note ?? null;
+    revision++;
+    dirty.value = true;
+    await refreshPreview();
+    await save(true, false, id);
+    void loadChat();
+}
+
+/* «Применить» в чате: ИИ закончил, когда страница была закрыта */
+const applying = ref<number | null>(null);
+
+async function applyFromChat(message: { id: number; slide: number | null }) {
+    if (applying.value !== null) return;
+
+    applying.value = message.id;
+
+    try {
+        const response = await fetch(
+            `/presentations/${current.value.id}/ai-edits/${message.id}`,
+            { headers: { Accept: 'application/json' } },
+        );
+        const body = await response.json();
+
+        if (body.status !== 'done' || !body.result) return;
+
+        if (body.result.image && message.slide !== null) {
+            putImage(message.slide, body.result.image as SlideImage);
+            await save(true, false, message.id);
+            void loadChat();
+        } else {
+            await applyAiResult(message.id, body.result);
+        }
+    } finally {
+        applying.value = null;
     }
 }
 
@@ -1052,24 +2082,168 @@ function pollAi(id: number, startedAt: number) {
                 return;
             }
 
-            // Правка ИИ сохраняется сразу: не понравилась — «Отменить»
-            draft.value = {
-                ...draft.value,
-                title: body.result.title || draft.value.title,
-                slides: body.result.slides,
-            };
             aiInstruction.value = '';
-            aiDone.value = true;
-            aiNote.value = body.result.note ?? null;
-            revision++;
-            dirty.value = true;
-            await refreshPreview();
-            await save(true);
+            await applyAiResult(id, body.result);
         } catch {
             pollAi(id, startedAt);
         }
     }, AI_POLL_MS);
 }
+
+/* ---------- Чат с ИИ: переписка, ответы, «Вернуть как было» ---------- */
+
+type ChatMessage = {
+    id: number;
+    instruction: string;
+    slide: number | null;
+    status: 'pending' | 'done' | 'failed';
+    reply: string | null;
+    error: string | null;
+    at: string | null;
+    canRevert: boolean;
+    /** Результат уже на слайдах. Нет — страницу закрыли, пока ИИ думал */
+    applied: boolean;
+    /** Можно применить сейчас: свежая и ещё не на слайдах */
+    canApply: boolean;
+};
+
+const chatOpen = ref(false);
+const chatMessages = ref<ChatMessage[]>([]);
+const chatText = ref('');
+const chatScope = ref<'deck' | 'slide'>('deck');
+const chatList = ref<HTMLElement | null>(null);
+const reverting = ref<number | null>(null);
+
+async function loadChat() {
+    try {
+        const response = await fetch(
+            `/presentations/${current.value.id}/ai-edits`,
+            { headers: { Accept: 'application/json' } },
+        );
+
+        if (!response.ok) return;
+
+        const body = await response.json();
+
+        chatMessages.value = body.messages;
+        aiLeft.value = body.left;
+
+        // Правка ещё в работе, а страницу перезагрузили — продолжаем ждать
+        // её здесь: иначе готовый результат так и не встанет на слайды
+        const waiting = chatMessages.value.findLast(
+            (m) =>
+                m.status === 'pending' &&
+                !m.instruction.startsWith('Картинка:'),
+        );
+
+        if (waiting && !aiPending.value) {
+            aiPending.value = true;
+            pollAi(waiting.id, Date.now());
+        }
+
+        // Новое сообщение — прокручиваем к нему
+        await nextTick();
+        chatList.value?.scrollTo({ top: chatList.value.scrollHeight });
+    } catch {
+        // Не загрузилась переписка — покажем прежнюю
+    }
+}
+
+watch(chatOpen, (open) => {
+    if (open) void loadChat();
+});
+
+/* Пока ИИ работает, переписку обновляем: видно «в работе» → ответ */
+let chatTimer: number | undefined;
+
+watch(
+    () => aiPending.value || imageBusy.value === 'draw',
+    (busy) => {
+        window.clearInterval(chatTimer);
+
+        if (busy && chatOpen.value) {
+            chatTimer = window.setInterval(() => void loadChat(), 3000);
+        }
+    },
+);
+
+onBeforeUnmount(() => window.clearInterval(chatTimer));
+
+function sendChat() {
+    const text = chatText.value.trim();
+
+    if (!text) return;
+
+    chatText.value = '';
+    void askAi(
+        text,
+        chatScope.value === 'slide'
+            ? (visible.value[viewIndex.value] ?? 0)
+            : undefined,
+    );
+}
+
+async function revertAi(message: ChatMessage) {
+    if (reverting.value !== null) return;
+
+    reverting.value = message.id;
+
+    try {
+        const response = await fetch(
+            `/presentations/${current.value.id}/ai-edits/${message.id}/revert`,
+            {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': xsrf(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            },
+        );
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok) {
+            aiError.value = result?.message ?? 'Не получилось вернуть.';
+
+            return;
+        }
+
+        draft.value = clone(result.outline as Outline);
+        saved = JSON.stringify(draft.value);
+        dirty.value = false;
+        undoCount.value = result.undoCount;
+        redoCount.value = result.redoCount;
+
+        await refreshPreview();
+        void waitForFile();
+        void loadChat();
+    } finally {
+        reverting.value = null;
+    }
+}
+
+async function clearChat() {
+    await fetch(`/presentations/${current.value.id}/ai-edits/clear`, {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json',
+            'X-XSRF-TOKEN': xsrf(),
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+    }).catch(() => null);
+
+    void loadChat();
+}
+
+const chatTime = (iso: string | null) =>
+    iso
+        ? new Date(iso).toLocaleString('ru-RU', {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+          })
+        : '';
 
 function unlock() {
     unlocking.value = true;
@@ -1160,7 +2334,11 @@ async function copyShare() {
 
     <!-- Ширину ограничивают сами экраны: тексту узкая колонка нужна,
          просмотру слайдов — нет -->
-    <div class="w-full px-4 py-8">
+    <!-- Открыт чат с ИИ — справа ему место, слайды сдвигаются -->
+    <div
+        class="w-full px-4 py-8 transition-[padding]"
+        :class="chatOpen && 'lg:pr-[416px]'"
+    >
         <!--
             Возврат к списку. Хлебные крошки в шапке есть, но они мелкие
             и на телефоне их не видно совсем — отсюда человек уходит
@@ -1514,6 +2692,16 @@ async function copyShare() {
 
                 <div v-else class="hidden flex-wrap justify-end gap-2 sm:flex">
                     <Button
+                        v-if="canEdit"
+                        variant="outline"
+                        size="sm"
+                        :class="chatOpen && 'border-action text-action'"
+                        @click="chatOpen = !chatOpen"
+                    >
+                        <Sparkles class="size-4" />
+                        Чат с ИИ
+                    </Button>
+                    <Button
                         v-if="current.editUrl"
                         variant="outline"
                         size="sm"
@@ -1541,7 +2729,7 @@ async function copyShare() {
                         @click="copyShare"
                     >
                         <Link2 class="size-4" />
-                        {{ copied ? 'Скопировано' : 'Ссылка' }}
+                        {{ copied ? 'Скопировано' : 'Поделиться' }}
                     </Button>
                     <!-- Речь печатается на лету, поэтому ссылка ведёт
                          прямо на маршрут: пара секунд ожидания браузера.
@@ -1705,6 +2893,842 @@ async function copyShare() {
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
+
+                <!-- Чат с ИИ: справа во всю высоту окна -->
+                <Teleport v-if="clientReady" to="body">
+                    <aside
+                        v-if="chatOpen && canEdit"
+                        class="bg-background border-border fixed top-0 right-0 bottom-0 z-40 flex w-full flex-col border-l shadow-xl sm:w-[400px]"
+                    >
+                        <header
+                            class="border-border flex flex-none items-center gap-2 border-b px-4 py-3"
+                        >
+                            <Sparkles class="text-action size-5" />
+                            <h2 class="flex-1 text-base font-semibold">
+                                Чат с ИИ
+                            </h2>
+                            <Button
+                                v-if="chatMessages.length"
+                                variant="ghost"
+                                size="sm"
+                                @click="clearChat"
+                            >
+                                <RotateCcw class="size-4" />
+                                Очистить
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Закрыть"
+                                @click="chatOpen = false"
+                            >
+                                <X class="size-4" />
+                            </Button>
+                        </header>
+
+                        <div
+                            ref="chatList"
+                            class="flex-1 space-y-4 overflow-y-auto px-4 py-4"
+                        >
+                            <div
+                                v-if="!chatMessages.length"
+                                class="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-center text-sm"
+                            >
+                                <MessageSquareText class="size-8 opacity-40" />
+                                <p>
+                                    Попросите поправить презентацию или один
+                                    слайд: «сделай короче», «добавь слайд про
+                                    риски», «перепиши проще».
+                                </p>
+                            </div>
+
+                            <div
+                                v-for="m in chatMessages"
+                                :key="m.id"
+                                class="space-y-2"
+                            >
+                                <!-- Просьба человека -->
+                                <div class="flex justify-end">
+                                    <div
+                                        class="bg-secondary max-w-[85%] rounded-2xl rounded-br-md px-3 py-2 text-sm"
+                                    >
+                                        <p class="whitespace-pre-wrap">
+                                            {{ m.instruction }}
+                                        </p>
+                                        <p
+                                            class="text-muted-foreground mt-1 text-right text-[11px]"
+                                        >
+                                            {{
+                                                m.slide !== null
+                                                    ? 'Слайд ' +
+                                                      (m.slide + 1) +
+                                                      ' · '
+                                                    : ''
+                                            }}{{ chatTime(m.at) }}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Ответ ИИ -->
+                                <div class="flex items-start gap-2">
+                                    <Sparkles
+                                        class="text-action mt-1 size-4 flex-none"
+                                    />
+                                    <div class="min-w-0 flex-1 text-sm">
+                                        <p
+                                            v-if="m.status === 'pending'"
+                                            class="text-muted-foreground flex items-center gap-2"
+                                        >
+                                            <Spinner />
+                                            Правлю…
+                                        </p>
+                                        <p
+                                            v-else-if="m.status === 'failed'"
+                                            class="text-destructive"
+                                        >
+                                            {{
+                                                m.error ??
+                                                'Не получилось внести правку.'
+                                            }}
+                                        </p>
+                                        <template v-else>
+                                            <p class="whitespace-pre-wrap">
+                                                {{ m.reply ?? 'Готово.' }}
+                                            </p>
+                                            <!-- ИИ закончил, когда страница была закрыта: результат ждёт -->
+                                            <Button
+                                                v-if="m.canApply"
+                                                variant="ghost"
+                                                size="sm"
+                                                class="text-action mt-1 -ml-2 h-7"
+                                                :disabled="
+                                                    applying !== null ||
+                                                    aiPending
+                                                "
+                                                @click="applyFromChat(m)"
+                                            >
+                                                <Check class="size-3.5" />
+                                                {{
+                                                    applying === m.id
+                                                        ? 'Применяем…'
+                                                        : 'Применить правку'
+                                                }}
+                                            </Button>
+                                            <Button
+                                                v-if="m.canRevert"
+                                                variant="ghost"
+                                                size="sm"
+                                                class="text-action mt-1 -ml-2 h-7"
+                                                :disabled="reverting !== null"
+                                                @click="revertAi(m)"
+                                            >
+                                                <Undo2 class="size-3.5" />
+                                                {{
+                                                    reverting === m.id
+                                                        ? 'Возвращаем…'
+                                                        : 'Вернуть как было'
+                                                }}
+                                            </Button>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <form
+                            class="border-border flex-none space-y-2 border-t p-3"
+                            @submit.prevent="sendChat"
+                        >
+                            <div
+                                class="border-input focus-within:ring-ring/50 rounded-xl border p-2 transition-[box-shadow] focus-within:ring-[3px]"
+                            >
+                                <textarea
+                                    v-model="chatText"
+                                    rows="3"
+                                    maxlength="1000"
+                                    :disabled="aiLeft < 1"
+                                    :placeholder="
+                                        aiLeft < 1
+                                            ? 'Правки через ИИ для этой презентации закончились'
+                                            : 'Что поправить в презентации?'
+                                    "
+                                    class="w-full resize-none bg-transparent px-1 text-sm outline-none"
+                                    @keydown.enter.exact.prevent="sendChat"
+                                />
+                                <div class="flex items-center gap-2">
+                                    <SelectNative
+                                        v-model="chatScope"
+                                        class="h-8 w-auto py-0 pr-8 pl-3 text-sm font-normal sm:text-sm"
+                                    >
+                                        <option value="deck">
+                                            Вся презентация
+                                        </option>
+                                        <option value="slide">
+                                            Этот слайд
+                                        </option>
+                                    </SelectNative>
+                                    <span
+                                        class="text-muted-foreground flex-1 text-right text-xs"
+                                    >
+                                        Осталось {{ aiLeft }} из {{ aiLimit }}
+                                    </span>
+                                    <Button
+                                        type="submit"
+                                        size="icon-sm"
+                                        class="rounded-full"
+                                        aria-label="Отправить"
+                                        :disabled="
+                                            !chatText.trim() ||
+                                            aiPending ||
+                                            aiLeft < 1
+                                        "
+                                    >
+                                        <PaperPlane class="size-4" />
+                                    </Button>
+                                </div>
+                            </div>
+                        </form>
+                    </aside>
+                </Teleport>
+
+                <!-- Панель оформления текста: размер, цвет, начертание, выравнивание -->
+                <Teleport v-if="clientReady" to="body">
+                    <div
+                        v-if="fxBar"
+                        ref="fxBarEl"
+                        class="bg-popover text-popover-foreground border-border fixed z-50 flex items-center gap-1 rounded-2xl border px-2 py-1.5 shadow-xl"
+                        :style="{
+                            left: fxBar.left + 'px',
+                            top: fxBar.top + 'px',
+                        }"
+                    >
+                        <SelectNative
+                            :model-value="fx.size ?? 'md'"
+                            class="h-9 w-auto border-0 shadow-none"
+                            aria-label="Размер текста"
+                            @update:model-value="
+                                setFx(
+                                    'size',
+                                    $event === 'md' ? null : String($event),
+                                )
+                            "
+                        >
+                            <option
+                                v-for="sz in FX_SIZES"
+                                :key="sz.key"
+                                :value="sz.key"
+                            >
+                                {{ sz.label }}
+                            </option>
+                        </SelectNative>
+
+                        <span class="bg-border mx-1 h-6 w-px" />
+
+                        <label
+                            class="hover:bg-secondary flex size-9 cursor-pointer flex-col items-center justify-center rounded-lg"
+                            title="Цвет текста"
+                        >
+                            <span class="text-base leading-none font-bold"
+                                >A</span
+                            >
+                            <span
+                                class="border-border mt-0.5 h-1.5 w-5 rounded-sm border"
+                                :style="{
+                                    background:
+                                        fx.color ?? fxBar.computed.color,
+                                }"
+                            />
+                            <input
+                                type="color"
+                                class="sr-only"
+                                :value="fx.color ?? fxBar.computed.color"
+                                @input="
+                                    setFx(
+                                        'color',
+                                        ($event.target as HTMLInputElement)
+                                            .value,
+                                    )
+                                "
+                            />
+                        </label>
+                        <Button
+                            v-if="fx.color"
+                            variant="ghost"
+                            size="icon-sm"
+                            title="Цвет как в теме"
+                            aria-label="Цвет как в теме"
+                            @click="setFx('color', null)"
+                        >
+                            <RotateCcw class="size-3.5" />
+                        </Button>
+
+                        <span class="bg-border mx-1 h-6 w-px" />
+
+                        <Button
+                            v-for="b in [
+                                { key: 'bold', icon: Bold, label: 'Жирный' },
+                                {
+                                    key: 'italic',
+                                    icon: Italic,
+                                    label: 'Курсив',
+                                },
+                                {
+                                    key: 'underline',
+                                    icon: Underline,
+                                    label: 'Подчёркнутый',
+                                },
+                                {
+                                    key: 'strike',
+                                    icon: Strikethrough,
+                                    label: 'Зачёркнутый',
+                                },
+                            ] as const"
+                            :key="b.key"
+                            variant="ghost"
+                            size="icon"
+                            class="size-9"
+                            :class="
+                                fxActive(b.key) && 'bg-action/10 text-action'
+                            "
+                            :title="b.label"
+                            :aria-label="b.label"
+                            :aria-pressed="fxActive(b.key)"
+                            @click="toggleFx(b.key)"
+                        >
+                            <component :is="b.icon" class="size-4" />
+                        </Button>
+
+                        <span class="bg-border mx-1 h-6 w-px" />
+
+                        <Button
+                            v-for="a in [
+                                {
+                                    key: 'left',
+                                    icon: AlignLeft,
+                                    label: 'По левому краю',
+                                },
+                                {
+                                    key: 'center',
+                                    icon: AlignCenter,
+                                    label: 'По центру',
+                                },
+                                {
+                                    key: 'right',
+                                    icon: AlignRight,
+                                    label: 'По правому краю',
+                                },
+                            ] as const"
+                            :key="a.key"
+                            variant="ghost"
+                            size="icon"
+                            class="size-9"
+                            :class="
+                                fxAlign === a.key && 'bg-action/10 text-action'
+                            "
+                            :title="a.label"
+                            :aria-label="a.label"
+                            :aria-pressed="fxAlign === a.key"
+                            @click="setFx('align', a.key)"
+                        >
+                            <component :is="a.icon" class="size-4" />
+                        </Button>
+                    </div>
+                </Teleport>
+
+                <!-- ИИ на слайде: своя просьба и готовые подсказки -->
+                <Teleport v-if="clientReady" to="body">
+                    <div
+                        v-if="aiMenu"
+                        ref="aiMenuEl"
+                        class="bg-popover text-popover-foreground border-border fixed z-50 w-[440px] max-w-[calc(100vw-16px)] space-y-3 rounded-2xl border p-4 shadow-xl"
+                        :style="{
+                            left: aiMenu.left + 'px',
+                            top: aiMenu.top + 'px',
+                        }"
+                    >
+                        <p class="text-muted-foreground text-sm">
+                            Править этот слайд
+                        </p>
+                        <form
+                            class="border-input focus-within:ring-ring/50 rounded-xl border p-2 transition-[box-shadow] focus-within:ring-[3px]"
+                            @submit.prevent="aiOnSlide(aiMenuText)"
+                        >
+                            <textarea
+                                v-model="aiMenuText"
+                                rows="2"
+                                maxlength="1000"
+                                autofocus
+                                placeholder="Что поменять на слайде?"
+                                class="w-full resize-none bg-transparent px-1 text-base outline-none"
+                                @keydown.enter.exact.prevent="
+                                    aiOnSlide(aiMenuText)
+                                "
+                            />
+                            <div class="flex items-center justify-between">
+                                <span
+                                    class="text-muted-foreground px-1 text-xs"
+                                >
+                                    ИИ-правок осталось {{ aiLeft }} из
+                                    {{ aiLimit }}
+                                </span>
+                                <Button
+                                    type="submit"
+                                    size="icon-sm"
+                                    class="rounded-full"
+                                    aria-label="Отправить"
+                                    :disabled="
+                                        !aiMenuText.trim() ||
+                                        aiPending ||
+                                        aiLeft < 1
+                                    "
+                                >
+                                    <PaperPlane class="size-4" />
+                                </Button>
+                            </div>
+                        </form>
+
+                        <p class="text-muted-foreground pt-1 text-sm">Текст</p>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                v-for="item in AI_WRITING"
+                                :key="item.label"
+                                type="button"
+                                class="bg-secondary hover:bg-secondary/70 flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-default disabled:opacity-50"
+                                :disabled="aiPending || aiLeft < 1"
+                                @click="aiQuick(item)"
+                            >
+                                <component :is="item.icon" class="size-4" />
+                                {{ item.label }}
+                            </button>
+                        </div>
+
+                        <p class="text-muted-foreground pt-1 text-sm">
+                            Картинки и графики
+                        </p>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                v-for="item in AI_VISUAL"
+                                :key="item.label"
+                                type="button"
+                                class="bg-secondary hover:bg-secondary/70 flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-default disabled:opacity-50"
+                                :disabled="aiPending || aiLeft < 1"
+                                @click="aiQuick(item)"
+                            >
+                                <component :is="item.icon" class="size-4" />
+                                {{ item.label }}
+                            </button>
+                        </div>
+
+                        <!-- Переход в чат: там вся переписка и «Вернуть как было» -->
+                        <button
+                            type="button"
+                            class="text-action border-border flex w-full cursor-pointer items-center justify-center gap-1.5 border-t pt-3 text-sm font-medium hover:underline"
+                            @click="
+                                closeAiMenu();
+                                chatOpen = true;
+                            "
+                        >
+                            <MessageSquareText class="size-4" />
+                            Открыть чат с историей правок
+                        </button>
+                    </div>
+                </Teleport>
+
+                <!-- Меню слайда: расположение картинки, замена, фон -->
+                <Teleport v-if="clientReady" to="body">
+                    <div
+                        v-if="slideMenu && menuSlide"
+                        ref="slideMenuEl"
+                        class="bg-popover text-popover-foreground border-border fixed z-50 w-80 space-y-4 rounded-2xl border p-4 shadow-xl"
+                        :style="{
+                            left: slideMenu.left + 'px',
+                            top: slideMenu.top + 'px',
+                        }"
+                    >
+                        <div
+                            v-if="menuSlide.layout === 'title'"
+                            class="grid grid-cols-5 gap-1.5"
+                        >
+                            <button
+                                v-for="pos in COVER_POSITIONS"
+                                :key="pos.key"
+                                type="button"
+                                :title="pos.label"
+                                :aria-label="pos.label"
+                                :aria-pressed="coverPosition === pos.key"
+                                class="flex h-11 cursor-pointer items-center justify-center rounded-full border transition-colors"
+                                :class="
+                                    coverPosition === pos.key
+                                        ? 'border-action bg-action/10 text-action'
+                                        : 'border-border hover:border-action/50 text-muted-foreground'
+                                "
+                                @click="setCover(pos.key)"
+                            >
+                                <svg
+                                    width="30"
+                                    height="21"
+                                    viewBox="0 0 34 24"
+                                    fill="none"
+                                >
+                                    <rect
+                                        v-if="pos.key === 'split'"
+                                        x="17"
+                                        y="1"
+                                        width="16"
+                                        height="22"
+                                        rx="3"
+                                        fill="currentColor"
+                                        fill-opacity="0.45"
+                                    />
+                                    <rect
+                                        v-else-if="pos.key !== 'plain'"
+                                        x="1"
+                                        y="1"
+                                        width="32"
+                                        height="22"
+                                        rx="3"
+                                        fill="currentColor"
+                                        fill-opacity="0.35"
+                                    />
+                                    <rect
+                                        x="1"
+                                        y="1"
+                                        width="32"
+                                        height="22"
+                                        rx="3"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                    />
+                                    <!-- Где стоит название -->
+                                    <rect
+                                        :x="pos.key === 'center' ? 11 : 5"
+                                        :y="
+                                            pos.key === 'bottom'
+                                                ? 16
+                                                : pos.key === 'center'
+                                                  ? 10.5
+                                                  : 9
+                                        "
+                                        :width="pos.key === 'center' ? 12 : 10"
+                                        height="3"
+                                        rx="1.5"
+                                        fill="currentColor"
+                                    />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div
+                            v-if="IMAGE_LAYOUTS.includes(menuSlide.layout)"
+                            class="grid grid-cols-4 gap-2"
+                        >
+                            <button
+                                v-for="pos in POSITIONS"
+                                :key="pos.key"
+                                type="button"
+                                :title="pos.label"
+                                :aria-label="pos.label"
+                                :aria-pressed="menuPosition === pos.key"
+                                class="flex h-12 cursor-pointer items-center justify-center rounded-full border transition-colors"
+                                :class="
+                                    menuPosition === pos.key
+                                        ? 'border-action bg-action/10 text-action'
+                                        : 'border-border hover:border-action/50 text-muted-foreground'
+                                "
+                                @click="setPosition(pos.key)"
+                            >
+                                <svg
+                                    width="34"
+                                    height="24"
+                                    viewBox="0 0 34 24"
+                                    fill="none"
+                                >
+                                    <rect
+                                        x="1"
+                                        y="1"
+                                        width="32"
+                                        height="22"
+                                        rx="3"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        :fill="
+                                            pos.key === 'background'
+                                                ? 'currentColor'
+                                                : 'none'
+                                        "
+                                        :fill-opacity="
+                                            pos.key === 'background' ? 0.35 : 0
+                                        "
+                                    />
+                                    <rect
+                                        v-if="
+                                            pos.key === 'left' ||
+                                            pos.key === 'right'
+                                        "
+                                        :x="pos.key === 'left' ? 1 : 17"
+                                        y="1"
+                                        width="16"
+                                        height="22"
+                                        rx="3"
+                                        fill="currentColor"
+                                        fill-opacity="0.45"
+                                    />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div
+                            v-if="
+                                IMAGE_LAYOUTS.includes(menuSlide.layout) ||
+                                menuSlide.layout === 'title'
+                            "
+                            class="flex items-center gap-3"
+                        >
+                            <ImageUp
+                                class="text-muted-foreground size-4 flex-none"
+                            />
+                            <span class="flex-1 text-sm">Картинка</span>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                class="text-action"
+                                @click="editImageFromMenu"
+                            >
+                                {{
+                                    menuSlide.image?.path
+                                        ? 'Изменить'
+                                        : 'Добавить'
+                                }}
+                            </Button>
+                            <Button
+                                v-if="menuSlide.image?.path"
+                                variant="ghost"
+                                size="icon-sm"
+                                class="text-destructive"
+                                aria-label="Убрать картинку"
+                                title="Убрать картинку"
+                                @click="removeImageFromMenu"
+                            >
+                                <ImageOff class="size-4" />
+                            </Button>
+                        </div>
+
+                        <!-- Автор на обложке: имя, класс, дата -->
+                        <div
+                            v-if="menuSlide.layout === 'title'"
+                            class="flex items-center gap-3"
+                        >
+                            <UserRound
+                                class="text-muted-foreground size-4 flex-none"
+                            />
+                            <template v-if="authorOpen">
+                                <input
+                                    ref="authorInput"
+                                    :value="String(menuSlide.author ?? '')"
+                                    maxlength="120"
+                                    placeholder="Введите имя автора"
+                                    class="border-input focus-visible:ring-ring/50 h-9 min-w-0 flex-1 rounded-full border bg-transparent px-3 text-sm outline-none focus-visible:ring-[3px]"
+                                    @input="
+                                        setAuthor(
+                                            ($event.target as HTMLInputElement)
+                                                .value,
+                                        )
+                                    "
+                                    @keydown.enter="closeSlideMenu"
+                                />
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    class="text-muted-foreground"
+                                    aria-label="Убрать автора"
+                                    title="Убрать автора"
+                                    @click="removeAuthor"
+                                >
+                                    <X class="size-4" />
+                                </Button>
+                            </template>
+                            <template v-else>
+                                <span class="flex-1 text-sm">Автор</span>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    class="text-action"
+                                    @click="addAuthor"
+                                >
+                                    Добавить автора
+                                </Button>
+                            </template>
+                        </div>
+
+                        <div
+                            v-if="menuHasMarkers"
+                            class="flex items-center gap-3"
+                        >
+                            <List
+                                class="text-muted-foreground size-4 flex-none"
+                            />
+                            <span class="flex-1 text-sm">Маркеры</span>
+                            <div
+                                class="border-border flex rounded-full border p-0.5"
+                            >
+                                <button
+                                    v-for="m in menuMarkers"
+                                    :key="m.key"
+                                    type="button"
+                                    :aria-pressed="menuMarker === m.key"
+                                    class="cursor-pointer rounded-full px-2.5 py-1 text-xs whitespace-nowrap transition-colors"
+                                    :class="
+                                        menuMarker === m.key
+                                            ? 'bg-action/10 text-action font-medium'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    "
+                                    @click="setMarker(m.key)"
+                                >
+                                    {{ m.label }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-3">
+                            <Palette
+                                class="text-muted-foreground size-4 flex-none"
+                            />
+                            <span class="flex-1 text-sm">Фон слайда</span>
+                            <label
+                                class="border-border hover:border-action/50 flex h-9 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm"
+                            >
+                                <span
+                                    class="border-border size-5 rounded-full border"
+                                    :style="{
+                                        background:
+                                            menuSlide.background ??
+                                            'transparent',
+                                    }"
+                                />
+                                {{
+                                    menuSlide.background
+                                        ? menuSlide.background.toUpperCase()
+                                        : 'Как в теме'
+                                }}
+                                <input
+                                    type="color"
+                                    class="sr-only"
+                                    :value="menuSlide.background ?? '#ffffff'"
+                                    @input="
+                                        setBackground(
+                                            ($event.target as HTMLInputElement)
+                                                .value,
+                                        )
+                                    "
+                                />
+                            </label>
+                            <Button
+                                v-if="menuSlide.background"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Фон как в теме"
+                                title="Фон как в теме"
+                                @click="setBackground(null)"
+                            >
+                                <RotateCcw class="size-4" />
+                            </Button>
+                        </div>
+                    </div>
+                </Teleport>
+
+                <Dialog
+                    :open="imageSlide !== null"
+                    @update:open="!$event && (imageSlide = null)"
+                >
+                    <DialogContent class="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>
+                                {{
+                                    imageHas
+                                        ? 'Картинка слайда'
+                                        : 'Добавить картинку'
+                                }}
+                            </DialogTitle>
+                            <DialogDescription>
+                                Загрузите свою или попросите ИИ нарисовать новую
+                                в стиле презентации. Не понравится — отмените
+                                стрелкой.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div class="space-y-4">
+                            <input
+                                ref="imageInput"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                class="hidden"
+                                @change="uploadImage"
+                            />
+                            <Button
+                                variant="outline"
+                                class="w-full"
+                                :disabled="imageBusy !== null"
+                                @click="imageInput?.click()"
+                            >
+                                <Spinner v-if="imageBusy === 'upload'" />
+                                <ImageUp v-else class="size-4" />
+                                Загрузить свою картинку
+                            </Button>
+                            <p
+                                class="text-muted-foreground -mt-2 text-center text-xs"
+                            >
+                                JPG, PNG или WebP до 10 МБ
+                            </p>
+
+                            <div class="border-rule space-y-2 border-t pt-4">
+                                <p class="text-sm font-medium">Нарисовать ИИ</p>
+                                <Input
+                                    v-model="imageScene"
+                                    maxlength="500"
+                                    :disabled="imageBusy !== null"
+                                    placeholder="Что нарисовать: «маяк на скале на закате»"
+                                />
+                                <p class="text-muted-foreground text-xs">
+                                    Пусто — нарисуем заново по теме слайда. Это
+                                    одна ИИ-правка: осталось {{ aiLeft }} из
+                                    {{ aiLimit }}.
+                                </p>
+                                <Button
+                                    class="w-full"
+                                    :disabled="imageBusy !== null || aiLeft < 1"
+                                    @click="drawImage"
+                                >
+                                    <Spinner v-if="imageBusy === 'draw'" />
+                                    <Sparkles v-else class="size-4" />
+                                    {{
+                                        imageBusy === 'draw'
+                                            ? 'Рисуем… до минуты'
+                                            : 'Нарисовать'
+                                    }}
+                                </Button>
+                            </div>
+
+                            <p
+                                v-if="imageError"
+                                class="text-destructive text-sm"
+                            >
+                                {{ imageError }}
+                            </p>
+                        </div>
+
+                        <DialogFooter v-if="imageHas">
+                            <Button
+                                variant="ghost"
+                                class="text-destructive"
+                                :disabled="imageBusy !== null"
+                                @click="removeImageOnSlide"
+                            >
+                                <ImageOff class="size-4" />
+                                Убрать картинку
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
 
                 <Dialog
                     :open="chartSlide !== null"
@@ -1875,22 +3899,44 @@ async function copyShare() {
             >
                 <form
                     class="flex flex-wrap items-center gap-2"
-                    @submit.prevent="askAi"
+                    @submit.prevent="askAi()"
                 >
                     <Sparkles
                         class="text-action hidden size-4 flex-none sm:block"
                     />
-                    <Input
-                        v-model="aiInstruction"
-                        :disabled="aiPending || aiLeft < 1"
-                        maxlength="1000"
-                        :placeholder="
-                            aiLeft < 1
-                                ? 'Правки через ИИ для этой презентации закончились'
-                                : 'Попросите ИИ: «сделай короче», «добавь слайд про риски»'
-                        "
-                        class="h-9 min-w-0 flex-1 basis-60"
-                    />
+                    <!-- Отправка — самолётиком внутри поля, как в других окнах ИИ -->
+                    <div class="relative min-w-0 flex-1 basis-60">
+                        <Input
+                            v-model="aiInstruction"
+                            :disabled="aiPending || aiLeft < 1"
+                            maxlength="1000"
+                            :placeholder="
+                                aiLeft < 1
+                                    ? 'Правки через ИИ для этой презентации закончились'
+                                    : 'Попросите ИИ: «сделай короче», «добавь слайд про риски»'
+                            "
+                            class="h-9 w-full pr-14"
+                        />
+                        <Button
+                            type="submit"
+                            size="icon-sm"
+                            variant="ghost"
+                            class="border-input absolute inset-y-px right-px h-auto w-11 rounded-l-none rounded-r-[calc(var(--radius-md)-1px)] border-l transition-colors disabled:opacity-100"
+                            :class="
+                                aiInstruction.trim() && !aiPending && aiLeft > 0
+                                    ? 'bg-foreground text-background hover:bg-foreground/85 hover:text-background'
+                                    : 'bg-secondary text-muted-foreground'
+                            "
+                            :aria-label="aiPending ? 'ИИ правит…' : 'Отправить'"
+                            :title="aiPending ? 'ИИ правит…' : 'Отправить'"
+                            :disabled="
+                                aiPending || aiLeft < 1 || !aiInstruction.trim()
+                            "
+                        >
+                            <Spinner v-if="aiPending" />
+                            <PaperPlane v-else class="size-4" />
+                        </Button>
+                    </div>
                     <SelectNative
                         v-model="aiScope"
                         :disabled="aiPending"
@@ -1899,17 +3945,6 @@ async function copyShare() {
                         <option value="deck">Вся презентация</option>
                         <option value="slide">Этот слайд</option>
                     </SelectNative>
-                    <Button
-                        type="submit"
-                        size="sm"
-                        class="h-9"
-                        :disabled="
-                            aiPending || aiLeft < 1 || !aiInstruction.trim()
-                        "
-                    >
-                        <Spinner v-if="aiPending" />
-                        {{ aiPending ? 'ИИ правит…' : 'Изменить' }}
-                    </Button>
                     <TooltipProvider :delay-duration="200">
                         <div class="flex gap-1">
                             <Tooltip>
@@ -1943,6 +3978,27 @@ async function copyShare() {
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent>Вернуть · ⇧⌘Z</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                                <TooltipTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="icon"
+                                        class="size-9"
+                                        :class="
+                                            chatOpen &&
+                                            'border-action text-action'
+                                        "
+                                        aria-label="Чат с ИИ"
+                                        @click="chatOpen = !chatOpen"
+                                    >
+                                        <MessageSquareText class="size-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    Чат с ИИ и история правок
+                                </TooltipContent>
                             </Tooltip>
                         </div>
                     </TooltipProvider>
@@ -1981,7 +4037,12 @@ async function copyShare() {
 
             <!-- Просмотр и оформление рядом: слева слайды с лентой
                  миниатюр, справа выбор темы и гаммы -->
-            <div class="flex flex-col gap-5 lg:flex-row">
+            <!-- Открыт чат — колонке оформления справа места нет: она уходит
+                 под слайды, а слайды занимают всю ширину -->
+            <div
+                class="flex flex-col gap-5"
+                :class="!chatOpen && 'lg:flex-row'"
+            >
                 <DeckViewer
                     v-if="canEdit"
                     ref="viewer"
@@ -1996,8 +4057,17 @@ async function copyShare() {
                     @edit="editOnSlide"
                     @reorder="reorder"
                     @chart="openChart"
+                    @items="onItems"
+                    @image="openImage($event)"
+                    @menu="openSlideMenu"
+                    @ai="openAiMenu"
+                    @format="openFx"
+                    :active-field="
+                        fxBar ? { slide: fxBar.slide, path: fxBar.path } : null
+                    "
                     @update:active="viewIndex = $event"
-                    class="h-[300px] w-full min-w-0 sm:h-[440px] lg:h-[560px] lg:flex-1"
+                    class="h-[300px] w-full min-w-0 sm:h-[440px] lg:h-[560px]"
+                    :class="!chatOpen && 'lg:flex-1'"
                 />
                 <DeckViewer
                     v-else
@@ -2009,12 +4079,20 @@ async function copyShare() {
                     :locked="current.locked"
                     :presentable="!current.locked"
                     @present="onPresent"
-                    class="h-[300px] w-full min-w-0 sm:h-[440px] lg:h-[560px] lg:flex-1"
+                    class="h-[300px] w-full min-w-0 sm:h-[440px] lg:h-[560px]"
+                    :class="!chatOpen && 'lg:flex-1'"
                 />
 
                 <!-- Оформление меняется бесплатно: структура уже готова,
                      перепечатывается только файл -->
-                <aside class="flex w-full flex-none flex-col gap-6 lg:w-56">
+                <aside
+                    class="flex w-full flex-none flex-col gap-6"
+                    :class="
+                        chatOpen
+                            ? 'sm:grid sm:grid-cols-2 sm:items-start xl:grid-cols-4'
+                            : 'lg:w-56'
+                    "
+                >
                     <div v-if="templates.length" class="space-y-2">
                         <p
                             class="text-muted-foreground text-xs tracking-wide uppercase"

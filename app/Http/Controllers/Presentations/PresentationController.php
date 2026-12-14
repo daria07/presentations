@@ -568,7 +568,13 @@ class PresentationController extends Controller
 
         // Прежнюю версию — в историю, чтобы правку можно было откатить.
         // Применённую правку ИИ подписываем отдельно: её откатывают чаще
-        $presentation->rememberVersion($request->boolean('fromAi') ? 'ai' : 'edit');
+        $version = $presentation->rememberVersion($request->boolean('fromAi') ? 'ai' : 'edit');
+
+        // Сохраняют результат правки из чата — запоминаем, к какой версии
+        // «Вернуть как было» должно откатить
+        if ($version !== null && $request->integer('aiEdit') > 0) {
+            $presentation->aiEdits()->whereKey($request->integer('aiEdit'))->update(['version_id' => $version->id]);
+        }
 
         // Для метрик: пользуются ли редактором. Мимо fillable — это наш
         // учёт, а не данные из формы; сохранится вместе с правками
@@ -838,6 +844,17 @@ class PresentationController extends Controller
     /** Полные данные одной презентации */
     private function detail(Presentation $presentation): array
     {
+        /*
+           Перепечатка: презентация готова, после правки печатается новый PDF.
+           Для страницы это готовая презентация — слайды, правка, оформление
+           остаются на месте, — а не экран «Генерируем…». Скачать и
+           поделиться страница сама придержит, пока файл не обновится.
+        */
+        $reprint = $presentation->status === PresentationStatus::Generating
+            && filled($presentation->file_path)
+            && filled($presentation->outline['slides'] ?? null);
+        $ready = $presentation->isReady() || $reprint;
+
         return [
             ...$this->summary($presentation),
             'topic' => $presentation->topic,
@@ -849,9 +866,10 @@ class PresentationController extends Controller
                 ? $presentation->clarifications
                 : null,
             'outline' => $presentation->outline,
-            'isPending' => $presentation->status->isPending()
+            'isPending' => ($presentation->status->isPending() && ! $reprint)
                 || $presentation->status === PresentationStatus::Draft,
-            'isReady' => $presentation->isReady(),
+            'isReady' => $ready,
+            'reprinting' => $reprint,
             // Бесплатная версия: просмотр с водяным знаком, без
             // скачивания, ссылки, речи и редактора
             'locked' => $presentation->isLocked(),
@@ -860,11 +878,11 @@ class PresentationController extends Controller
             'sourcesSlide' => $this->sourcesState($presentation),
             'steps' => $this->steps($presentation),
             'error' => $presentation->error_message,
-            'shareUrl' => $presentation->isReady() && ! $presentation->isLocked() ? $presentation->shareUrl() : null,
+            'shareUrl' => $ready && ! $presentation->isLocked() ? $presentation->shareUrl() : null,
             // Живая вёрстка, а не PDF: в HTML лежат все палитры,
             // поэтому шаблон переключается прямо в превью, без запроса.
             // Метка версии — чтобы браузер не показал слайды до правок.
-            'previewUrl' => $presentation->isReady()
+            'previewUrl' => $ready
                 ? route('presentations.preview', $presentation)
                     .'?v='.($presentation->updated_at?->timestamp ?? 0)
                 : null,
@@ -874,12 +892,12 @@ class PresentationController extends Controller
             'draftPreviewUrl' => $this->drafting($presentation)
                 ? route('presentations.preview', $presentation).'?v='.$this->imagesDone($presentation)
                 : null,
-            'downloadUrl' => $presentation->isReady() && ! $presentation->isLocked()
+            'downloadUrl' => $ready && ! $presentation->isLocked()
                 ? route('presentations.download', $presentation)
                 : null,
             // Речь собирается из заметок: если модель их не заполнила,
             // кнопку показывать нечем
-            'speechUrl' => $presentation->isReady() && ! $presentation->isLocked() && $presentation->hasSpeakerNotes()
+            'speechUrl' => $ready && ! $presentation->isLocked() && $presentation->hasSpeakerNotes()
                 ? route('presentations.speech', $presentation)
                 : null,
             'editUrl' => filled($presentation->outline['slides'] ?? null)

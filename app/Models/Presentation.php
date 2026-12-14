@@ -192,13 +192,13 @@ class Presentation extends Model
      * шаги вели к другой версии, и вернуть их поверх новой уже нельзя.
      * Сам «Вернуть» кладёт шаг в историю, не обнуляя остальные ($keepRedo).
      */
-    public function rememberVersion(string $reason, bool $keepRedo = false): void
+    public function rememberVersion(string $reason, bool $keepRedo = false): ?PresentationVersion
     {
         if (blank($this->outline['slides'] ?? null)) {
-            return;
+            return null;
         }
 
-        $this->versions()->create([
+        $version = $this->versions()->create([
             'outline' => $this->outline,
             'theme' => $this->theme,
             'palette' => $this->palette,
@@ -214,6 +214,8 @@ class Presentation extends Model
         if ($old->isNotEmpty()) {
             PresentationVersion::query()->whereIn('id', $old)->delete();
         }
+
+        return $version;
     }
 
     /** Публичная ссылка вида /p/a7f3k9x2 */

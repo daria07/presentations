@@ -13,6 +13,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Presentations\AiEditController;
+use App\Http\Controllers\Presentations\ImageController;
 use App\Http\Controllers\Presentations\PresentationController;
 use App\Http\Controllers\Presentations\PublicPresentationController;
 use App\Http\Controllers\Presentations\VersionController;
@@ -255,6 +256,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('{presentation}/ai-edits', [AiEditController::class, 'store'])
             ->middleware(['real', 'throttle:10,1,ai-edits.store:'])
             ->name('ai-edits.store');
+        // Картинка слайда: нарисовать ИИ (как правка через ИИ) или загрузить свою
+        Route::post('{presentation}/ai-images', [AiEditController::class, 'image'])
+            ->middleware(['real', 'throttle:10,1,ai-images:'])
+            ->name('ai-images.store');
+        Route::post('{presentation}/images', [ImageController::class, 'upload'])
+            ->middleware(['real', 'throttle:30,1,images:'])
+            ->name('images.store');
+        // Чат с ИИ: переписка, «Вернуть как было», «Очистить»
+        Route::get('{presentation}/ai-edits', [AiEditController::class, 'index'])
+            ->middleware(['real', 'throttle:120,1,ai-edits.index:'])
+            ->name('ai-edits.index');
+        Route::post('{presentation}/ai-edits/clear', [AiEditController::class, 'clear'])
+            ->middleware(['real', 'throttle:20,1,ai-edits.clear:'])
+            ->name('ai-edits.clear');
+        Route::post('{presentation}/ai-edits/{aiEdit}/revert', [AiEditController::class, 'revert'])
+            ->middleware(['real', 'throttle:20,1,ai-edits.revert:'])
+            ->name('ai-edits.revert');
         Route::get('{presentation}/ai-edits/{aiEdit}', [AiEditController::class, 'show'])
             ->middleware(['real', 'throttle:120,1,ai-edits.show:'])
             ->name('ai-edits.show');

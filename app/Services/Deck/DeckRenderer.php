@@ -54,9 +54,15 @@ class DeckRenderer
             'editable' => $editable,
             // Пометка для шаблонов слайдов: {!! $edit('bullets.1.title') !!}
             // В показе и PDF — пустая строка
-            'edit' => $editable
-                ? fn (string $path): string => ' data-edit="'.e($path).'"'
-                : fn (string $path): string => '',
+            // Текст слайда: {!! $edit('bullets.1.title') !!} — оформление,
+            // которое человек задал этому тексту (размер, цвет, начертание,
+            // выравнивание), а в редакторе ещё и пометка для правки на месте.
+            // Второй аргумент — собственный стиль элемента в шаблоне
+            'fieldFor' => fn (array $slide) => fn (string $path, string $base = ''): string => self::field($slide, $path, $base, $editable),
+            // Пункт или показатель целиком — у него в редакторе кнопка «убрать»
+            'item' => $editable
+                ? fn (string $list, int $index): string => ' data-item="'.e($list).'.'.$index.'"'
+                : fn (string $list, int $index): string => '',
             'theme' => $theme,
             'themeKey' => $themeKey,
             'paletteKey' => $paletteKey,
@@ -78,6 +84,185 @@ class DeckRenderer
             // выделения текста — и на экране, и в PDF
             'locked' => $presentation->isLocked(),
         ])->render();
+    }
+
+    /**
+     * Какой список на слайде пополняют и сокращают прямо на слайде
+     * в редакторе: пункты, показатели или никакой.
+     */
+    public static function listOf(string $layout): string
+    {
+        return match ($layout) {
+            'bullets', 'process', 'comparison', 'matrix', 'closing' => 'bullets',
+            'stats', 'timeline' => 'stats',
+            default => '',
+        };
+    }
+
+    /**
+     * Свой цвет фона слайда (поле background, #RRGGBB). Подменяем цвета
+     * гаммы на самом слайде: бумага и подложка обложки — выбранный цвет,
+     * текст — тёмный или светлый, смотря что читается на этом фоне.
+     */
+    public static function withBackground(string $html, mixed $color): string
+    {
+        if (! is_string($color) || preg_match('/^#[0-9a-fA-F]{6}$/', $color) !== 1) {
+            return $html;
+        }
+
+        $dark = self::lum($color) < 0.4;
+        $ink = $dark ? '#FFFFFF' : '#13161A';
+        $muted = $dark ? 'rgba(255,255,255,.74)' : 'rgba(19,22,26,.66)';
+        $rule = $dark ? 'rgba(255,255,255,.22)' : 'rgba(19,22,26,.14)';
+        $soft = $dark ? 'rgba(255,255,255,.08)' : 'rgba(19,22,26,.05)';
+
+        $style = "--paper:{$color};--cover-bg:{$color};--ink:{$ink};--muted:{$muted};--rule:{$rule};"
+            ."--accent-soft:{$soft};--cover-ink:{$ink};--cover-title:{$ink};background:{$color};";
+
+        return preg_replace('/class="slide\b/', 'style="'.$style.'" class="slide', $html, 1) ?? $html;
+    }
+
+    /** Относительная яркость цвета, 0 — чёрный, 1 — белый */
+    private static function lum(string $hex): float
+    {
+        $hex = ltrim($hex, '#');
+        $channels = [];
+
+        foreach ([0, 2, 4] as $offset) {
+            $c = hexdec(substr($hex, $offset, 2)) / 255;
+            $channels[] = $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
+        }
+
+        return 0.2126 * $channels[0] + 0.7152 * $channels[1] + 0.0722 * $channels[2];
+    }
+
+    /** Размер текста относительно заданного темой */
+    private const SIZES = ['sm' => 0.85, 'md' => 1.0, 'lg' => 1.2, 'xl' => 1.45];
+
+    /**
+     * Атрибуты текста слайда: data-edit в редакторе и style с
+     * оформлением, которое задал человек.
+     *
+     * Оформление лежит рядом с текстом: у полей слайда — в slide.style,
+     * у пункта — в bullets[i].style, у цитаты — в quote.style. Так при
+     * перестановке и удалении пунктов оно едет вместе с ними.
+     *
+     * @param  array<string, mixed>  $slide
+     */
+    public static function field(array $slide, string $path, string $base = '', bool $editable = false): string
+    {
+        $style = self::fieldStyle($slide, $path);
+        $css = trim($base).self::fieldCss($style);
+        $attrs = $editable ? ' data-edit="'.e($path).'"' : '';
+
+        // Размер — отдельной пометкой: его применяет withSizes, обернув текст
+        $size = is_string($style['size'] ?? null) ? $style['size'] : '';
+
+        if ($size !== 'md' && isset(self::SIZES[$size])) {
+            $attrs .= ' data-fx-size="'.$size.'"';
+        }
+
+        return $attrs.($css !== '' ? ' style="'.e($css).'"' : '');
+    }
+
+    /**
+     * Размер текста, заданный человеком, — шрифтом, а не масштабом.
+     *
+     * Размер элемента задаёт тема, и у каждого он свой: «на 20% крупнее»
+     * можно сказать только относительно него. Поэтому текст оборачиваем
+     * в span с font-size в em — em здесь и есть размер элемента по теме.
+     * Внутри таких элементов только текст, без вложенных тегов.
+     */
+    public static function withSizes(string $html): string
+    {
+        return preg_replace_callback(
+            '/(<(\w+)\b[^>]*\sdata-fx-size="(sm|lg|xl)"[^>]*>)(.*?)(<\/\2>)/s',
+            fn (array $m): string => $m[1].'<span class="fx-size" style="font-size:'.self::SIZES[$m[3]].'em">'.$m[4].'</span>'.$m[5],
+            $html,
+        ) ?? $html;
+    }
+
+    /**
+     * @param  array<string, mixed>  $slide
+     * @return array<string, mixed>
+     */
+    public static function fieldStyle(array $slide, string $path): array
+    {
+        $parts = explode('.', $path);
+
+        // heading → style.heading; quote.text → quote.style.text;
+        // bullets.1.title → bullets.1.style.title
+        $keys = match (count($parts)) {
+            1 => ['style', $parts[0]],
+            2 => [$parts[0], 'style', $parts[1]],
+            3 => [$parts[0], (int) $parts[1], 'style', $parts[2]],
+            default => null,
+        };
+
+        $node = $slide;
+
+        foreach ($keys ?? [] as $key) {
+            if (! is_array($node) || ! array_key_exists($key, $node)) {
+                return [];
+            }
+
+            $node = $node[$key];
+        }
+
+        /** @var array<string, mixed> $style */
+        $style = $keys !== null && is_array($node) ? $node : [];
+
+        return $style;
+    }
+
+    /**
+     * Оформление текста — в CSS. Значения уже проверены при сохранении,
+     * но и здесь пропускаем только известные.
+     *
+     * @param  array<string, mixed>  $style
+     */
+    private static function fieldCss(array $style): string
+    {
+        $css = [];
+
+        if (is_string($style['color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $style['color']) === 1) {
+            $css[] = 'color:'.$style['color'];
+        }
+
+        if (is_bool($style['bold'] ?? null)) {
+            $css[] = 'font-weight:'.($style['bold'] ? '700' : '400');
+        }
+
+        if (is_bool($style['italic'] ?? null)) {
+            $css[] = 'font-style:'.($style['italic'] ? 'italic' : 'normal');
+        }
+
+        $lines = array_keys(array_filter([
+            'underline' => ($style['underline'] ?? false) === true,
+            'line-through' => ($style['strike'] ?? false) === true,
+        ]));
+
+        if ($lines !== []) {
+            $css[] = 'text-decoration:'.implode(' ', $lines);
+        }
+
+        if (in_array($style['align'] ?? null, ['left', 'center', 'right'], true)) {
+            $css[] = 'text-align:'.$style['align'];
+        }
+
+        return $css === [] ? '' : implode(';', $css).';';
+    }
+
+    /** Сколько пунктов вмещает вёрстка: больше кнопка «+» не добавит */
+    public static function listMax(string $layout): int
+    {
+        return match ($layout) {
+            'comparison' => 2,
+            'matrix', 'stats' => 4,
+            'process' => 5,
+            'timeline' => 4,
+            default => 6,
+        };
     }
 
     /**

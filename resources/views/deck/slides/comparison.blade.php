@@ -8,7 +8,7 @@
     <div class="body body--center">
         <div class="compare">
             @foreach (array_slice($slide['bullets'] ?? [], 0, 2) as $b)
-                <div class="compare-col">
+                <div class="compare-col"{!! $item('bullets', $loop->index) !!}>
                     <div class="compare-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div>
                     <div class="compare-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div>
                 </div>
