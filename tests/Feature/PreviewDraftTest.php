@@ -58,7 +58,7 @@ test('кривой черновик — 422, а не 500 и не редирек�
     'пункт строкой' => [['title' => 'x', 'slides' => [['layout' => 'bullets', 'heading' => 'x', 'bullets' => ['строка']]]]],
     'чужая иконка' => [['title' => 'x', 'slides' => [['layout' => 'bullets', 'heading' => 'x', 'bullets' => [['icon' => 'nope']]]]]],
     'без заголовка вовсе' => [['title' => 'x', 'slides' => [['layout' => 'bullets']]]],
-    'слишком много слайдов' => [['title' => 'x', 'slides' => array_fill(0, 31, ['layout' => 'bullets', 'heading' => 'x'])]],
+    'слишком много слайдов' => [['title' => 'x', 'slides' => array_fill(0, 41, ['layout' => 'bullets', 'heading' => 'x'])]],
     'слайды не массивом' => [['title' => 'x', 'slides' => 'строка']],
 ]);
 

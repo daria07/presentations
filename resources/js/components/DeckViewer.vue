@@ -68,8 +68,12 @@ const emit = defineEmits<{
     edit: [{ slide: number; path: string; value: string }];
     /* Миниатюру перетащили: номера в показанной ленте (без скрытых) */
     reorder: [{ from: number; to: number }];
+    /* «+ Слайд» внизу ленты: новый слайд после текущего */
+    addSlide: [];
     /* Нажали на график — данные правят в таблице */
     chart: [number];
+    /* Нажали на список источников — правят в окне */
+    sources: [number];
     /* Нажали на картинку слайда или «+ Картинка»: замена, удаление */
     image: [number];
     /* Кнопка меню слайда в углу: номер слайда и где кнопка на экране */
@@ -100,10 +104,12 @@ const emit = defineEmits<{
         {
             slide: number;
             list: 'bullets' | 'stats';
-            action: 'add' | 'remove';
+            action: 'add' | 'remove' | 'move';
             index: number;
             /** Сколько пунктов вмещает вёрстка слайда (data-max) */
             max: number;
+            /** Куда перетащили пункт (для move) */
+            to?: number;
         },
     ];
 }>();
@@ -151,6 +157,9 @@ function onMediaChange(event: MediaQueryListEvent) {
 */
 const stageHost = ref<HTMLDivElement | null>(null);
 const railHost = ref<HTMLDivElement | null>(null);
+/* Ширина миниатюры: под неё подгоняем «+ Слайд» */
+const thumbPx = ref(0);
+const thumbH = ref(0);
 const stage = ref<HTMLDivElement | null>(null);
 const root = ref<HTMLDivElement | null>(null);
 
@@ -592,6 +601,30 @@ function render() {
             box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
         }
         .edit-remove svg { display: block; width: 3.2mm; height: 3.2mm; }
+
+        /* Ручка перетаскивания пункта: в левом верхнем углу при наведении */
+        .edit-grip {
+            display: none; position: absolute; top: 1mm; left: 1mm; z-index: 6;
+            width: 6mm; height: 6mm; padding: 0; border-radius: 1.6mm;
+            align-items: center; justify-content: center; cursor: grab;
+            border: 1px solid rgba(19, 22, 26, .12);
+            background: rgba(255, 255, 255, .96); color: #5F6874;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .15);
+        }
+        .edit-grip:hover { color: #2B4ACB; border-color: #4F6BF0; }
+        .edit-grip svg { display: block; width: 3.6mm; height: 3.6mm; }
+        .editing [data-item]:hover > .edit-grip { display: flex; }
+        .editing [data-item][data-dragging="true"] { opacity: .4; }
+        /* Куда встанет пункт: синяя черта с той стороны, куда его вставят.
+           Пункты в ряд — черта сбоку, столбиком — сверху или снизу */
+        .editing [data-item][data-drop]::after {
+            content: ''; position: absolute; z-index: 8; pointer-events: none;
+            background: #2B4ACB; border-radius: 2px;
+        }
+        .editing [data-item][data-drop="left"]::after { top: 0; bottom: 0; left: 0; width: 1mm; }
+        .editing [data-item][data-drop="right"]::after { top: 0; bottom: 0; right: 0; width: 1mm; }
+        .editing [data-item][data-drop="top"]::after { left: 0; right: 0; top: 0; height: 1mm; }
+        .editing [data-item][data-drop="bottom"]::after { left: 0; right: 0; bottom: 0; height: 1mm; }
         .edit-add {
             position: absolute; left: 50%; bottom: 5mm; z-index: 6;
             transform: translateX(-50%);
@@ -792,6 +825,18 @@ function addItemControls(el: HTMLElement) {
                 remove.innerHTML =
                     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
                 item.appendChild(remove);
+
+                // Ручка — перетащить пункт на другое место
+                const grip = document.createElement('button');
+                grip.type = 'button';
+                grip.className = 'edit-grip';
+                grip.draggable = true;
+                grip.dataset.grip = item.dataset.item ?? '';
+                grip.title = `Перетащите, чтобы поменять порядок`;
+                grip.setAttribute('aria-label', `Перетащить ${noun}`);
+                grip.innerHTML =
+                    '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+                item.appendChild(grip);
             });
         }
 
@@ -869,6 +914,123 @@ function itemsOnSlide(
     }
 
     return true;
+}
+
+/*
+   Порядок пунктов — перетаскиванием за ручку. Бросить можно только
+   на пункт того же слайда и того же списка. Сразу переставляем узел
+   в DOM, точная вёрстка с номерами придёт с сервера следом.
+*/
+function dragItems(el: HTMLElement) {
+    let from: HTMLElement | null = null;
+
+    const clear = () => {
+        el.querySelectorAll<HTMLElement>('[data-item]').forEach((item) => {
+            delete item.dataset.drop;
+            delete item.dataset.dragging;
+        });
+    };
+
+    const targetOf = (event: Event): HTMLElement | null => {
+        const target = (event.target as HTMLElement).closest?.<HTMLElement>(
+            '[data-item]',
+        );
+
+        if (!from || !target || target === from) return null;
+
+        const [listA] = (from.dataset.item ?? '').split('.');
+        const [listB] = (target.dataset.item ?? '').split('.');
+        const same =
+            listA === listB &&
+            from.closest('.slide') === target.closest('.slide');
+
+        return same ? target : null;
+    };
+
+    const indexOf = (item: HTMLElement) =>
+        Number((item.dataset.item ?? '').split('.')[1] ?? 0);
+
+    el.addEventListener('dragstart', (event) => {
+        const grip = (event.target as HTMLElement).closest?.<HTMLElement>(
+            '[data-grip]',
+        );
+
+        if (!grip) return;
+
+        from = grip.closest<HTMLElement>('[data-item]');
+
+        if (!from || !event.dataTransfer) return;
+
+        event.stopPropagation();
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', from.dataset.item ?? '');
+        // Картинкой перетаскивания остаётся сама ручка: слайд уменьшен
+        // через transform, и снимок пункта вышел бы в полный размер
+        from.dataset.dragging = 'true';
+    });
+
+    el.addEventListener('dragover', (event) => {
+        const target = targetOf(event);
+
+        if (!target || !from) return;
+
+        event.preventDefault();
+
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+
+        el.querySelectorAll<HTMLElement>('[data-drop]').forEach(
+            (item) => delete item.dataset.drop,
+        );
+        // Пункты в ряд (этапы, карточки) или столбиком (список)
+        const a = from.getBoundingClientRect();
+        const b = target.getBoundingClientRect();
+        const inRow = Math.abs(a.top - b.top) < b.height / 2;
+        const after = indexOf(from) < indexOf(target);
+
+        target.dataset.drop = inRow
+            ? after
+                ? 'right'
+                : 'left'
+            : after
+              ? 'bottom'
+              : 'top';
+    });
+
+    el.addEventListener('drop', (event) => {
+        const target = targetOf(event);
+        const source = from;
+
+        from = null;
+        clear();
+
+        if (!target || !source) return;
+
+        event.preventDefault();
+
+        const slide = target.closest<HTMLElement>('.slide');
+        const [list] = (source.dataset.item ?? '').split('.');
+        const a = indexOf(source);
+        const b = indexOf(target);
+
+        if (!slide || (list !== 'bullets' && list !== 'stats')) return;
+
+        if (a < b) target.after(source);
+        else target.before(source);
+
+        emit('items', {
+            slide: Number(slide.dataset.n),
+            list,
+            action: 'move',
+            index: a,
+            to: b,
+            max: Number(slide.dataset.max ?? 6),
+        });
+    });
+
+    el.addEventListener('dragend', () => {
+        from = null;
+        clear();
+    });
 }
 
 /* ---------- Правка текста прямо на слайде ---------- */
@@ -1071,6 +1233,14 @@ function makeEditable(el: HTMLElement) {
         body.title = 'Нажмите, чтобы поправить данные графика';
     });
 
+    // Источники правят в окне, как данные графика
+    el.querySelectorAll<HTMLElement>('ol.sources').forEach((list) => {
+        list.classList.add('editable-chart');
+        list.title = 'Нажмите, чтобы поправить источники';
+    });
+
+    dragItems(el);
+
     el.addEventListener('click', (event) => {
         if (presenting.value) return;
 
@@ -1155,6 +1325,17 @@ function makeEditable(el: HTMLElement) {
             return;
         }
 
+        const sources = (event.target as HTMLElement).closest?.('ol.sources');
+        const sourcesOf = sources?.closest<HTMLElement>('.slide')?.dataset.n;
+
+        if (sources && sourcesOf !== undefined) {
+            // В правке ссылка не уводит со страницы — открывает окно
+            event.preventDefault();
+            emit('sources', Number(sourcesOf));
+
+            return;
+        }
+
         const body = (event.target as HTMLElement).closest?.('.chart-body');
         const slide = body?.closest<HTMLElement>('.slide')?.dataset.n;
 
@@ -1228,11 +1409,30 @@ function buildThumbs() {
     const width = thumbWidth();
     const scale = width / slideWidth;
     thumbs = [];
+    thumbPx.value = width;
+    thumbH.value = Math.round(slideHeight * scale);
 
     slides.forEach((slide, i) => {
-        const box = document.createElement('button');
-        box.type = 'button';
+        /*
+           В правке миниатюры перетаскивают. Кнопку Safari и Firefox
+           тащить не дают (draggable у <button> там не работает), поэтому
+           в правке это блок с ролью кнопки — нажимается и с клавиатуры
+        */
+        const box = document.createElement(props.editable ? 'div' : 'button');
         box.className = 'thumb';
+
+        if (box instanceof HTMLButtonElement) {
+            box.type = 'button';
+        } else {
+            box.setAttribute('role', 'button');
+            box.tabIndex = 0;
+            box.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    box.click();
+                }
+            });
+        }
         box.style.width = `${width}px`;
         box.style.height = `${Math.round(slideHeight * scale)}px`;
         box.setAttribute('aria-label', `Слайд ${i + 1}`);
@@ -1437,8 +1637,8 @@ onBeforeUnmount(() => {
             v-show="rail && !presenting && (!compact || sheet)"
             :class="
                 compact
-                    ? 'bg-card fixed inset-x-0 bottom-0 z-50 max-h-[70vh] overflow-y-auto rounded-t-2xl border-t shadow-2xl'
-                    : 'bg-muted/70 border-rule w-[140px] flex-none overflow-y-auto border-r'
+                    ? 'bg-card fixed inset-x-0 bottom-0 z-50 flex max-h-[70vh] flex-col overflow-hidden rounded-t-2xl border-t shadow-2xl'
+                    : 'bg-muted/70 border-rule flex w-[140px] flex-none flex-col overflow-hidden border-r'
             "
             :style="
                 compact
@@ -1448,7 +1648,7 @@ onBeforeUnmount(() => {
         >
             <div
                 v-if="compact"
-                class="bg-card border-rule sticky top-0 flex items-center justify-between border-b px-4 py-3"
+                class="bg-card border-rule flex flex-none items-center justify-between border-b px-4 py-3"
             >
                 <p class="text-sm font-semibold">Слайды</p>
                 <button
@@ -1460,7 +1660,34 @@ onBeforeUnmount(() => {
                 </button>
             </div>
 
-            <div ref="railHost" />
+            <!-- Миниатюры прокручиваются, «+ Слайд» под ними закреплён -->
+            <div class="min-h-0 flex-1 overflow-y-auto">
+                <div ref="railHost" />
+            </div>
+
+            <div
+                v-if="editable && !presenting"
+                class="border-rule flex-none border-t p-2"
+            >
+                <!-- Ширина и отступ — как у миниатюр: номер 14px + зазор 4px -->
+                <button
+                    type="button"
+                    :style="
+                        !compact && thumbPx
+                            ? {
+                                  width: thumbPx + 'px',
+                                  height: thumbH + 'px',
+                                  marginLeft: '18px',
+                              }
+                            : undefined
+                    "
+                    class="border-action/50 text-action hover:bg-action/10 hover:border-action flex w-full cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 py-2 text-center text-xs leading-snug font-semibold transition-colors"
+                    title="Новый слайд после текущего"
+                    @click="emit('addSlide')"
+                >
+                    <span>+ Добавить<br />слайд</span>
+                </button>
+            </div>
         </div>
 
         <!-- Затемнение под панелью: отдельным узлом, чтобы нажатие мимо

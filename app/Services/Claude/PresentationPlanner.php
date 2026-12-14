@@ -282,7 +282,8 @@ class PresentationPlanner
             schema: Schemas::outline(),
             toolName: 'build_outline',
             toolDescription: 'Собрать структуру презентации по слайдам.',
-            maxTokens: 16000,
+            // Около 700 токенов на слайд с заметками; 16 000 хватало на 20
+            maxTokens: max(16000, $presentation->slide_count * 900),
         );
 
         $this->record($presentation, 'outline', $result);

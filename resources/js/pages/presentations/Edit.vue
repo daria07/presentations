@@ -3,6 +3,7 @@ import {
     applyMarker,
     iconForNewBullet,
     markerOf,
+    moveItem,
     type Marker,
 } from '@/lib/bulletIcon';
 import Sparkles from '@/components/icons/AiSparkles.vue';
@@ -475,15 +476,26 @@ function moveBullet(slide: Slide, index: number, delta: number) {
 function onItems(change: {
     slide: number;
     list: 'bullets' | 'stats';
-    action: 'add' | 'remove';
+    action: 'add' | 'remove' | 'move';
     index: number;
     max?: number;
+    to?: number;
 }) {
     const slide = slides.value[change.slide];
 
     if (!slide) return;
 
     active.value = change.slide;
+
+    if (change.action === 'move') {
+        if (change.list === 'bullets') {
+            moveItem(slide.bullets, change.index, change.to ?? change.index);
+        } else {
+            moveItem(slide.stats, change.index, change.to ?? change.index);
+        }
+
+        return;
+    }
 
     if (change.list === 'bullets') {
         if (change.action === 'remove' && slide.bullets.length > 1) {

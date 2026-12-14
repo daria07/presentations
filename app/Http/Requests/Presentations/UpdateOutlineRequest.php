@@ -63,7 +63,8 @@ class UpdateOutlineRequest extends FormRequest
             'title' => [...$required, 'string', 'max:200'],
             'subtitle' => ['nullable', 'string', 'max:300'],
 
-            'slides' => ['required', 'array', 'min:1', 'max:30'],
+            // 30 слайдов при создании, плюс источники и немного на правку
+            'slides' => ['required', 'array', 'min:1', 'max:40'],
             // Каждый слайд, пункт и показатель — именно массив: строка
             // вместо него прошла бы мимо вложенных правил и уронила бы
             // шаблон на $b['icon']

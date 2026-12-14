@@ -110,6 +110,21 @@ test('в пробной версии не больше 8 слайдов', functi
     Queue::assertPushed(PrepareQuestions::class);
 });
 
+test('с оплатой — любое число слайдов до 30', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $user->forceFill(['credits' => 1, 'trial_used' => true])->save();
+
+    $this->actingAs($user)
+        ->post(route('presentations.store'), ['topic' => 'Пётр I', 'slide_count' => 31])
+        ->assertSessionHasErrors('slide_count');
+
+    $this->post(route('presentations.store'), ['topic' => 'Пётр I', 'slide_count' => 27])
+        ->assertSessionHasNoErrors();
+
+    expect(Presentation::latest('id')->first()->slide_count)->toBe(27);
+});
+
 test('оплата с закрытой презентации сразу открывает её полную версию', function () {
     Queue::fake();
     config(['billing.provider' => 'fake']);

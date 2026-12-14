@@ -2,7 +2,9 @@
 import {
     applyMarker,
     iconForNewBullet,
+    markerForLayout,
     markerOf,
+    moveItem,
     type Marker,
 } from '@/lib/bulletIcon';
 import Sparkles from '@/components/icons/AiSparkles.vue';
@@ -12,6 +14,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import DeckViewer from '@/components/DeckViewer.vue';
 import PresentationReview from '@/components/PresentationReview.vue';
 import ChartEditor from '@/components/ChartEditor.vue';
+import SlideTypePicker from '@/components/SlideTypePicker.vue';
 import type { ChartData } from '@/components/ChartEditor.vue';
 import TemplateCover from '@/components/TemplateCover.vue';
 import type { TemplateCard } from '@/components/TemplateCover.vue';
@@ -29,6 +32,9 @@ import {
     Mic,
     List,
     Palette,
+    History,
+    LayoutTemplate,
+    Rows3,
     UserRound,
     Pencil,
     RotateCcw,
@@ -207,6 +213,8 @@ const props = defineProps<{
     templates: TemplateCard[];
     /* Правки через ИИ на эту презентацию: лимит по тарифу и сколько было */
     aiEdits: { limit: number; used: number };
+    /* Типы слайдов для меню слайда */
+    layouts: { key: string; name: string }[];
     /* Цена самой дешёвой покупки с учётом скидки, без «₽» */
     entryPrice: string;
 }>();
@@ -861,13 +869,26 @@ function editOnSlide(change: { slide: number; path: string; value: string }) {
 function onItems(change: {
     slide: number;
     list: 'bullets' | 'stats';
-    action: 'add' | 'remove';
+    action: 'add' | 'remove' | 'move';
     index: number;
     max?: number;
+    to?: number;
 }) {
     const slide = draft.value?.slides?.[change.slide];
 
     if (!slide) return;
+
+    if (change.action === 'move') {
+        if (change.list === 'bullets') {
+            moveItem(slide.bullets, change.index, change.to ?? change.index);
+        } else {
+            moveItem(slide.stats, change.index, change.to ?? change.index);
+        }
+
+        changed(true);
+
+        return;
+    }
 
     if (change.list === 'bullets') {
         const list = (slide.bullets ??= []);
@@ -1467,6 +1488,232 @@ function setMarker(kind: Marker) {
     changed(true);
 }
 
+/* ---------- Тип слайда, раскладка пунктов, удаление ---------- */
+
+/* Источники собираются сами — в такой тип слайд не переводим */
+const slideTypes = computed(() =>
+    props.layouts.filter((l) => l.key !== 'sources'),
+);
+
+const BULLET_LIKE = ['bullets', 'process', 'matrix', 'comparison', 'closing'];
+const STAT_LIKE = ['stats', 'timeline', 'bignumber'];
+
+/*
+   Сменить тип слайда. Данные переносим, чтобы слайд не оказался
+   пустым: пункты ↔ числа, цитата — из первого пункта, график — из
+   чисел. Прежние поля не стираем: вернули тип — всё на месте.
+*/
+function setLayout(slide: OutlineSlide | null | undefined, layout: string) {
+    if (!slide || slide.layout === layout) return;
+
+    const bullets = (slide.bullets ?? []).filter((b) => b.title || b.text);
+    const stats = (slide.stats ?? []).filter((s) => s.value || s.label);
+
+    if (BULLET_LIKE.includes(layout) && !bullets.length) {
+        slide.bullets = stats.length
+            ? stats.map((s) => ({ title: s.value, text: s.label }))
+            : [{ title: '', text: '' }];
+    }
+
+    if (STAT_LIKE.includes(layout) && !stats.length) {
+        slide.stats = bullets.length
+            ? bullets
+                  .slice(0, 4)
+                  .map((b) => ({ value: b.title, label: b.text }))
+            : [{ value: '', label: '' }];
+    }
+
+    if (layout === 'quote' && !slide.quote?.text) {
+        slide.quote = {
+            text: bullets[0]?.text || slide.subheading || slide.heading,
+            author: '',
+        };
+    }
+
+    if (layout === 'chart' && !slide.chart) {
+        const numbers = (slide.stats ?? []).filter((s) => s.value || s.label);
+
+        slide.chart = {
+            type: 'column',
+            unit: '',
+            labels:
+                numbers.length >= 2
+                    ? numbers.map((s) => s.label)
+                    : ['2023', '2024', '2025'],
+            series: [
+                {
+                    name: '',
+                    values:
+                        numbers.length >= 2
+                            ? numbers.map((s) => s.value)
+                            : [null, null, null],
+                },
+            ],
+            source: '',
+        } as ChartData;
+    }
+
+    slide.layout = layout;
+    slide.marker = markerForLayout(slide.marker, layout);
+    // Раскладка прежнего типа новому не подходит
+    slide.variant = null;
+    changed(true);
+}
+
+/* Раскладки пунктов — как в LayoutVariants; не по числу пунктов — неактивны */
+const BULLET_VARIANTS = [
+    { key: 'list', name: 'Список' },
+    { key: 'cards', name: 'Карточки', fits: [2, 6] },
+    { key: 'columns', name: 'Колонки', fits: [2, 4] },
+    { key: 'numbered', name: 'Два столбца с номерами', fits: [4, 6] },
+    { key: 'lead', name: 'Главный пункт крупно', fits: [3, 5] },
+] as const;
+
+const CLOSING_VARIANTS = [
+    { key: 'dark', name: 'Тезисы в ряд' },
+    { key: 'split', name: 'Вывод слева, тезисы списком' },
+] as const;
+
+type VariantChoice = { key: string; name: string; fits?: readonly number[] };
+
+const menuVariants = computed((): VariantChoice[] => {
+    const slide = menuSlide.value;
+
+    if (slide?.layout === 'closing') return [...CLOSING_VARIANTS];
+
+    // С картинкой на половину слайда пункты всегда идут списком
+    const half = !!slide?.image?.path && slide.image.side !== 'background';
+
+    return slide?.layout === 'bullets' && !half ? [...BULLET_VARIANTS] : [];
+});
+
+const variantFits = (v: VariantChoice) => {
+    const count = menuSlide.value?.bullets?.length ?? 0;
+
+    return !v.fits || (count >= v.fits[0] && count <= v.fits[1]);
+};
+
+const menuVariant = computed(() => {
+    const found = menuVariants.value.find(
+        (v) => v.key === String(menuSlide.value?.variant ?? ''),
+    );
+
+    return found && variantFits(found) ? found.key : menuVariants.value[0]?.key;
+});
+
+function setVariant(key: string) {
+    const slide = menuSlide.value;
+
+    if (!slide || menuVariant.value === key) return;
+
+    slide.variant = key;
+    changed(true);
+}
+
+/*
+   Окно выбора типа со схемами: для нового слайда («Добавить слайд»)
+   и для смены типа из меню слайда (тогда в нём номер слайда)
+*/
+const newSlideOpen = ref(false);
+const typeFor = ref<number | null>(null);
+
+function openTypePicker() {
+    typeFor.value = slideMenu.value?.slide ?? null;
+    closeSlideMenu();
+    newSlideOpen.value = true;
+}
+
+function openNewSlide() {
+    typeFor.value = null;
+    newSlideOpen.value = true;
+}
+
+const typeCurrent = computed(() =>
+    typeFor.value === null
+        ? null
+        : (draft.value?.slides?.[typeFor.value]?.layout ?? null),
+);
+
+function pickType(layout: string) {
+    if (typeFor.value === null) {
+        addSlide(layout);
+
+        return;
+    }
+
+    setLayout(draft.value?.slides?.[typeFor.value], layout);
+    newSlideOpen.value = false;
+}
+
+/* Сколько пустых пунктов или чисел дать новому слайду каждого типа */
+const NEW_BULLETS: Record<string, number> = {
+    bullets: 3,
+    process: 3,
+    comparison: 2,
+    matrix: 4,
+    closing: 3,
+};
+const NEW_STATS: Record<string, number> = {
+    stats: 3,
+    timeline: 4,
+    bignumber: 1,
+};
+
+/* Новый слайд выбранного типа сразу после текущего; текст правят на месте */
+function addSlide(layout: string) {
+    const list = draft.value?.slides;
+
+    newSlideOpen.value = false;
+
+    if (!list) return;
+
+    const at = (visible.value[viewIndex.value] ?? list.length - 1) + 1;
+    const empty = <T>(n: number, item: () => T): T[] =>
+        Array.from({ length: n }, item);
+
+    list.splice(at, 0, {
+        layout,
+        heading: layout === 'title' ? 'Новый раздел' : 'Новый слайд',
+        subheading: null,
+        bullets: empty(NEW_BULLETS[layout] ?? 0, () => ({
+            title: '',
+            text: '',
+        })),
+        stats: empty(NEW_STATS[layout] ?? 0, () => ({ value: '', label: '' })),
+        // Автора на слайде видно, только когда он заполнен — иначе вписать негде
+        quote: layout === 'quote' ? { text: '', author: 'Автор цитаты' } : null,
+        chart:
+            layout === 'chart'
+                ? ({
+                      type: 'column',
+                      unit: '',
+                      labels: ['2023', '2024', '2025'],
+                      series: [{ name: '', values: [null, null, null] }],
+                      source: '',
+                  } as ChartData)
+                : null,
+        notes: null,
+        ...(layout === 'bullets' ? { marker: 'number' } : {}),
+    });
+    viewIndex.value = visible.value.indexOf(at);
+    changed(true);
+}
+
+/* Удалить слайд. Последний видимый не удаляем; ошибся — «Отменить» */
+const canDeleteSlide = computed(() => visible.value.length > 1);
+
+function deleteSlide() {
+    const index = slideMenu.value?.slide;
+    const list = draft.value?.slides;
+
+    if (index === undefined || !list || !canDeleteSlide.value) return;
+
+    closeSlideMenu();
+    list.splice(index, 1);
+    viewIndex.value = Math.min(viewIndex.value, visible.value.length - 1);
+    changed(true);
+}
+
 /* Строка авторства на обложке: пустая — строки на слайде нет */
 const authorInput = ref<HTMLInputElement | null>(null);
 const authorOpen = ref(false);
@@ -1820,23 +2067,170 @@ async function step(direction: 'undo' | 'redo') {
             return;
         }
 
-        undoCount.value = result.undoCount;
-        redoCount.value = result.redoCount;
-        draft.value = clone(result.outline as Outline);
-        saved = JSON.stringify(draft.value);
-        current.value = {
-            ...current.value,
-            theme: result.theme ?? current.value.theme,
-            palette: result.palette ?? current.value.palette,
-            template: result.template,
-        };
-        saveState.value = 'idle';
-
-        await refreshPreview();
-        void waitForFile();
+        await applyState(result);
     } finally {
         undoing.value = false;
     }
+}
+
+/* Состояние с сервера после шага по истории или возврата версии */
+async function applyState(result: {
+    outline: unknown;
+    theme?: string | null;
+    palette?: string | null;
+    template?: string | null;
+    undoCount: number;
+    redoCount: number;
+}) {
+    undoCount.value = result.undoCount;
+    redoCount.value = result.redoCount;
+    draft.value = clone(result.outline as Outline);
+    saved = JSON.stringify(draft.value);
+    dirty.value = false;
+    current.value = {
+        ...current.value,
+        theme: result.theme ?? current.value.theme,
+        palette: result.palette ?? current.value.palette,
+        template: result.template ?? null,
+    };
+    saveState.value = 'idle';
+    viewIndex.value = Math.min(viewIndex.value, visible.value.length - 1);
+
+    await refreshPreview();
+    void waitForFile();
+}
+
+/* ---------- История версий: список с возвратом к любой ---------- */
+
+type Version = {
+    id: number;
+    label: string;
+    at: string | null;
+    title: string;
+    slides: number;
+};
+
+const historyOpen = ref(false);
+const versions = ref<Version[] | null>(null);
+const restoring = ref<number | null>(null);
+const historyError = ref<string | null>(null);
+
+async function openHistory() {
+    historyOpen.value = true;
+    historyError.value = null;
+    versions.value = null;
+
+    // Несохранённое — сначала в сохранение: тогда оно тоже в истории
+    if (dirty.value) await save();
+
+    try {
+        const response = await fetch(
+            `/presentations/${current.value.id}/versions`,
+            { headers: { Accept: 'application/json' } },
+        );
+        versions.value = (await response.json()).versions;
+    } catch {
+        versions.value = [];
+    }
+}
+
+const versionTime = (iso: string | null) =>
+    iso
+        ? new Date(iso).toLocaleString('ru-RU', {
+              day: 'numeric',
+              month: 'long',
+              hour: '2-digit',
+              minute: '2-digit',
+          })
+        : '';
+
+async function restoreVersion(version: Version) {
+    if (restoring.value !== null) return;
+
+    restoring.value = version.id;
+    historyError.value = null;
+
+    try {
+        if (dirty.value) await save();
+
+        const response = await fetch(
+            `/presentations/${current.value.id}/versions/${version.id}/restore`,
+            {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': xsrf(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            },
+        );
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok || !result?.outline) {
+            historyError.value =
+                result?.message ??
+                'Не получилось вернуть версию. Попробуйте ещё раз.';
+
+            return;
+        }
+
+        await applyState(result);
+        historyOpen.value = false;
+    } finally {
+        restoring.value = null;
+    }
+}
+
+/* ---------- Источники: список в окне ---------- */
+
+type Source = { title: string; url: string };
+
+const sourcesSlide = ref<number | null>(null);
+const sourcesDraft = ref<Source[]>([]);
+const sourcesError = ref<string | null>(null);
+const SOURCES_MAX = 12;
+
+function openSources(slide: number) {
+    const list = (draft.value?.slides?.[slide]?.sources ?? []) as Source[];
+
+    sourcesDraft.value = list.length
+        ? list.map((s) => ({ title: s.title ?? '', url: s.url ?? '' }))
+        : [{ title: '', url: '' }];
+    sourcesError.value = null;
+    sourcesSlide.value = slide;
+}
+
+function openSourcesFromMenu() {
+    const index = slideMenu.value?.slide;
+
+    closeSlideMenu();
+
+    if (index !== undefined) openSources(index);
+}
+
+/* Ссылка обязательна и только http(s): так проверяет и сервер */
+function applySources() {
+    const slide =
+        sourcesSlide.value === null
+            ? null
+            : draft.value?.slides?.[sourcesSlide.value];
+
+    if (!slide) return;
+
+    const list = sourcesDraft.value
+        .map((s) => ({ title: s.title.trim(), url: s.url.trim() }))
+        .filter((s) => s.title || s.url);
+
+    if (list.some((s) => !/^https?:\/\/\S+\.\S+/i.test(s.url))) {
+        sourcesError.value =
+            'Ссылка должна начинаться с http:// или https://, например https://ru.wikipedia.org/…';
+
+        return;
+    }
+
+    slide.sources = list;
+    sourcesSlide.value = null;
+    changed(true);
 }
 
 /* ---------- Данные графика: таблица в окне ---------- */
@@ -3345,6 +3739,31 @@ async function copyShare() {
                             top: slideMenu.top + 'px',
                         }"
                     >
+                        <!-- Тип слайда: пункты, числа, цитата, график… -->
+                        <div class="flex items-center gap-3">
+                            <LayoutTemplate
+                                class="text-muted-foreground size-4 flex-none"
+                            />
+                            <span class="flex-none text-sm">Тип</span>
+                            <!-- Выбор типа — в окне со схемами, как у нового слайда -->
+                            <button
+                                type="button"
+                                class="border-input bg-card hover:border-action/50 flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border pr-3 pl-3.5 text-left text-[15px] font-medium transition-colors"
+                                @click="openTypePicker"
+                            >
+                                <span class="min-w-0 flex-1 truncate">
+                                    {{
+                                        props.layouts.find(
+                                            (l) => l.key === menuSlide!.layout,
+                                        )?.name ?? menuSlide.layout
+                                    }}
+                                </span>
+                                <ChevronDown
+                                    class="text-muted-foreground size-4 flex-none"
+                                />
+                            </button>
+                        </div>
+
                         <div
                             v-if="menuSlide.layout === 'title'"
                             class="grid grid-cols-5 gap-1.5"
@@ -3513,6 +3932,34 @@ async function copyShare() {
                             </Button>
                         </div>
 
+                        <!-- Источники: список в окне -->
+                        <div
+                            v-if="menuSlide.layout === 'sources'"
+                            class="flex items-center gap-3"
+                        >
+                            <Link2
+                                class="text-muted-foreground size-4 flex-none"
+                            />
+                            <span class="flex-1 text-sm">
+                                Источники
+                                <span class="text-muted-foreground">
+                                    ·
+                                    {{
+                                        ((menuSlide.sources ?? []) as Source[])
+                                            .length
+                                    }}
+                                </span>
+                            </span>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                class="text-action"
+                                @click="openSourcesFromMenu"
+                            >
+                                Изменить
+                            </Button>
+                        </div>
+
                         <!-- Автор на обложке: имя, класс, дата -->
                         <div
                             v-if="menuSlide.layout === 'title'"
@@ -3558,6 +4005,36 @@ async function copyShare() {
                                     Добавить автора
                                 </Button>
                             </template>
+                        </div>
+
+                        <!-- Раскладка пунктов: список, карточки, колонки… -->
+                        <div
+                            v-if="menuVariants.length"
+                            class="flex items-center gap-3"
+                        >
+                            <Rows3
+                                class="text-muted-foreground size-4 flex-none"
+                            />
+                            <span class="flex-none text-sm">Раскладка</span>
+                            <SelectNative
+                                :model-value="menuVariant"
+                                class="h-9 min-w-0 flex-1"
+                                @update:model-value="setVariant(String($event))"
+                            >
+                                <option
+                                    v-for="v in menuVariants"
+                                    :key="v.key"
+                                    :value="v.key"
+                                    :disabled="!variantFits(v)"
+                                >
+                                    {{ v.name
+                                    }}{{
+                                        !variantFits(v) && v.fits
+                                            ? ` — нужно ${v.fits[0]}–${v.fits[1]} пунктов`
+                                            : ''
+                                    }}
+                                </option>
+                            </SelectNative>
                         </div>
 
                         <div
@@ -3633,8 +4110,116 @@ async function copyShare() {
                                 <RotateCcw class="size-4" />
                             </Button>
                         </div>
+
+                        <!-- Удалить слайд: ошибся — «Отменить» -->
+                        <div class="border-border -mx-4 border-t px-4 pt-3">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                class="text-destructive hover:text-destructive -ml-2"
+                                :disabled="!canDeleteSlide"
+                                @click="deleteSlide"
+                            >
+                                <Trash2 class="size-4" />
+                                Удалить слайд
+                            </Button>
+                        </div>
                     </div>
                 </Teleport>
+
+                <Dialog v-model:open="newSlideOpen">
+                    <DialogContent
+                        class="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+                    >
+                        <DialogHeader>
+                            <DialogTitle>
+                                {{
+                                    typeFor === null
+                                        ? 'Новый слайд'
+                                        : 'Тип слайда'
+                                }}
+                            </DialogTitle>
+                            <DialogDescription>
+                                {{
+                                    typeFor === null
+                                        ? 'Встанет после текущего. Текст впишете прямо на слайде.'
+                                        : 'Текст перенесём в новый тип. Вернёте прежний — всё будет на месте.'
+                                }}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <!-- Источники собираются сами: в окне они видны,
+                             только когда это и есть слайд источников -->
+                        <SlideTypePicker
+                            :types="
+                                typeCurrent === 'sources'
+                                    ? props.layouts
+                                    : slideTypes
+                            "
+                            :current="typeCurrent"
+                            @pick="pickType"
+                        />
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog v-model:open="historyOpen">
+                    <DialogContent class="sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>История версий</DialogTitle>
+                            <DialogDescription>
+                                Версии сохраняются перед каждой правкой. Вернуть
+                                можно любую — текущая тоже останется в истории.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <p
+                            v-if="versions === null"
+                            class="text-muted-foreground py-6 text-center text-sm"
+                        >
+                            Загружаем…
+                        </p>
+                        <p
+                            v-else-if="!versions.length"
+                            class="text-muted-foreground py-6 text-center text-sm"
+                        >
+                            Пока нет прежних версий: они появятся после первой
+                            правки.
+                        </p>
+                        <ul v-else class="-mx-2 max-h-[60vh] overflow-y-auto">
+                            <li
+                                v-for="v in versions"
+                                :key="v.id"
+                                class="hover:bg-secondary/60 flex items-center gap-3 rounded-lg px-2 py-2"
+                            >
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-medium">
+                                        {{ v.label }}
+                                    </p>
+                                    <p
+                                        class="text-muted-foreground truncate text-xs"
+                                    >
+                                        {{ versionTime(v.at) }} ·
+                                        {{ slides(v.slides) }} · {{ v.title }}
+                                    </p>
+                                </div>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    :disabled="restoring !== null"
+                                    @click="restoreVersion(v)"
+                                >
+                                    {{
+                                        restoring === v.id
+                                            ? 'Возвращаем…'
+                                            : 'Вернуть'
+                                    }}
+                                </Button>
+                            </li>
+                        </ul>
+                        <p v-if="historyError" class="text-destructive text-sm">
+                            {{ historyError }}
+                        </p>
+                    </DialogContent>
+                </Dialog>
 
                 <Dialog
                     :open="imageSlide !== null"
@@ -3726,6 +4311,82 @@ async function copyShare() {
                                 <ImageOff class="size-4" />
                                 Убрать картинку
                             </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog
+                    :open="sourcesSlide !== null"
+                    @update:open="!$event && (sourcesSlide = null)"
+                >
+                    <DialogContent
+                        class="max-h-[90vh] overflow-y-auto sm:max-w-xl"
+                    >
+                        <DialogHeader>
+                            <DialogTitle>Источники</DialogTitle>
+                            <DialogDescription>
+                                Название и ссылка. Без названия на слайде будет
+                                адрес сайта.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <ol class="space-y-3">
+                            <li
+                                v-for="(s, i) in sourcesDraft"
+                                :key="i"
+                                class="flex items-start gap-2"
+                            >
+                                <span
+                                    class="text-muted-foreground w-5 flex-none pt-2.5 text-right text-sm tabular-nums"
+                                >
+                                    {{ i + 1 }}
+                                </span>
+                                <div class="min-w-0 flex-1 space-y-1.5">
+                                    <Input
+                                        v-model="s.title"
+                                        maxlength="200"
+                                        placeholder="Название"
+                                    />
+                                    <Input
+                                        v-model="s.url"
+                                        maxlength="500"
+                                        type="url"
+                                        inputmode="url"
+                                        placeholder="https://…"
+                                    />
+                                </div>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    class="text-muted-foreground hover:text-destructive mt-1.5"
+                                    aria-label="Убрать источник"
+                                    title="Убрать источник"
+                                    @click="sourcesDraft.splice(i, 1)"
+                                >
+                                    <Trash2 class="size-4" />
+                                </Button>
+                            </li>
+                        </ol>
+
+                        <Button
+                            v-if="sourcesDraft.length < SOURCES_MAX"
+                            variant="ghost"
+                            size="sm"
+                            class="text-action self-start"
+                            @click="sourcesDraft.push({ title: '', url: '' })"
+                        >
+                            + Источник
+                        </Button>
+
+                        <p v-if="sourcesError" class="text-destructive text-sm">
+                            {{ sourcesError }}
+                        </p>
+
+                        <DialogFooter>
+                            <DialogClose as-child>
+                                <Button variant="outline">Отмена</Button>
+                            </DialogClose>
+                            <Button @click="applySources">Применить</Button>
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
@@ -3986,6 +4647,22 @@ async function copyShare() {
                                         variant="outline"
                                         size="icon"
                                         class="size-9"
+                                        aria-label="История версий"
+                                        :disabled="undoing"
+                                        @click="openHistory"
+                                    >
+                                        <History class="size-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>История версий</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                                <TooltipTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="icon"
+                                        class="size-9"
                                         :class="
                                             chatOpen &&
                                             'border-action text-action'
@@ -4008,8 +4685,8 @@ async function copyShare() {
                     class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
                 >
                     <span>
-                        Нажмите на текст на слайде, чтобы поправить, или
-                        перетащите миниатюру
+                        Нажмите на текст на слайде, чтобы поправить. Измените
+                        порядок слайдов — перетаскиванием миниатюр слева
                     </span>
                     <span class="ml-auto">
                         ИИ-правок осталось {{ aiLeft }} из {{ aiLimit }}
@@ -4056,7 +4733,9 @@ async function copyShare() {
                     @present="onPresent"
                     @edit="editOnSlide"
                     @reorder="reorder"
+                    @add-slide="openNewSlide"
                     @chart="openChart"
+                    @sources="openSources"
                     @items="onItems"
                     @image="openImage($event)"
                     @menu="openSlideMenu"
@@ -4065,6 +4744,7 @@ async function copyShare() {
                     :active-field="
                         fxBar ? { slide: fxBar.slide, path: fxBar.path } : null
                     "
+                    :active="viewIndex"
                     @update:active="viewIndex = $event"
                     class="h-[300px] w-full min-w-0 sm:h-[440px] lg:h-[560px]"
                     :class="!chatOpen && 'lg:flex-1'"

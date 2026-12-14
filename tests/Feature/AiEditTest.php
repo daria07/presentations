@@ -264,6 +264,26 @@ test('страница презентации сохраняет правку б
     expect($presentation->refresh()->outline['slides'][1]['heading'])->toBe('Реформы');
 });
 
+test('страница презентации возвращает любую версию из истории без перехода', function () {
+    Queue::fake();
+    $presentation = editableDeck();
+    $user = $presentation->user;
+
+    $slides = $presentation->outline['slides'];
+    $slides[1]['heading'] = 'Правка';
+    $this->actingAs($user)->putJson(route('presentations.outline', $presentation), [
+        'title' => 'Пётр I', 'subtitle' => null, 'slides' => $slides,
+    ])->assertOk();
+
+    $version = $presentation->history()->orderByDesc('id')->firstOrFail();
+
+    $this->actingAs($user)
+        ->postJson(route('presentations.versions.restore', [$presentation, $version]))
+        ->assertOk()
+        ->assertJsonPath('outline.slides.1.heading', 'Реформы')
+        ->assertJson(['undoCount' => 2, 'redoCount' => 0]);
+});
+
 test('отмена текста не перекрашивает презентацию', function () {
     Queue::fake();
     $presentation = editableDeck();

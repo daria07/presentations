@@ -34,6 +34,7 @@ function freeIcon(used: string[]): string {
 
 /* Какие маркеры сейчас на слайде */
 export function markerOf(slide: {
+    layout?: string;
     marker?: string | null;
     bullets?: Bullet[];
 }): Marker {
@@ -46,9 +47,35 @@ export function markerOf(slide: {
         return 'icon';
     }
 
-    if (slide.marker === 'none') return 'none';
+    // Точек у этапов нет — вёрстка рисует их как «пусто»;
+    // «пусто» бывает только у этапов, в списке это номера
+    if (slide.layout === 'process') {
+        return slide.marker === 'none' || slide.marker === 'dot'
+            ? 'none'
+            : 'number';
+    }
 
-    return slide.marker === 'dot' ? 'dot' : 'number';
+    return slide.marker === 'dot' && slide.layout !== 'matrix'
+        ? 'dot'
+        : 'number';
+}
+
+/*
+   Маркеры при смене типа слайда: то, чего у нового типа нет, — в номера.
+   Точки списка у этапов превратились бы в «пусто», а «пусто» этапов в
+   списке — в номера без подсветки в меню.
+*/
+export function markerForLayout(
+    marker: string | null | undefined,
+    layout: string,
+): string | null {
+    if (marker === 'icon') return marker;
+
+    if (layout === 'bullets') return marker === 'dot' ? 'dot' : 'number';
+
+    if (layout === 'process' || layout === 'matrix') return 'number';
+
+    return marker ?? null;
 }
 
 /*
@@ -90,4 +117,17 @@ export function applyMarker(
         if (b.icon) b.icon_was = b.icon;
         b.icon = null;
     }
+}
+
+/* Переставить пункт или показатель: перетащили с from на место to */
+export function moveItem<T>(
+    list: T[] | undefined,
+    from: number,
+    to: number,
+): void {
+    if (!list || from === to || !list[from] || to < 0 || to >= list.length)
+        return;
+
+    const [item] = list.splice(from, 1);
+    list.splice(to, 0, item);
 }

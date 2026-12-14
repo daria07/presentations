@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
-import { ChevronLeft, Lock } from '@lucide/vue';
+import { ChevronLeft, Lock, Minus, Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import Field from '@/components/Field.vue';
 import InputError from '@/components/InputError.vue';
@@ -48,7 +48,23 @@ const sourceText = ref(isText ? draft : '');
 const focus = ref('');
 
 const slideCount = ref(8);
-const counts = [6, 8, 10, 12, 15];
+const counts = [6, 8, 10, 15, 20];
+
+/* Сколько угодно от 4 до 30 — полем с кнопками «−» и «+», не ползунком
+   (как StorePresentationRequest::MAX_SLIDES на сервере) */
+const MIN_SLIDES = 4;
+const MAX_SLIDES = 30;
+const custom = computed(() => !counts.includes(slideCount.value));
+const customClosed = computed(() => props.credits < 1);
+
+function setCount(n: number) {
+    if (!Number.isFinite(n)) return;
+
+    slideCount.value = Math.min(
+        MAX_SLIDES,
+        Math.max(MIN_SLIDES, Math.round(n)),
+    );
+}
 
 /* Пробная версия — до 8 слайдов (как FREE_MAX_SLIDES на сервере).
    Большие варианты видны, но закрыты замком, пока нет купленных генераций */
@@ -265,6 +281,79 @@ const canSubmit = computed(() =>
                                 {{ n }}
                             </button>
                         </template>
+                    </div>
+
+                    <!-- Своё число: от 4 до 30, только с оплатой -->
+                    <div class="flex items-center gap-3">
+                        <span class="text-muted-foreground text-sm">
+                            Или своё число
+                        </span>
+                        <Tooltip v-if="customClosed">
+                            <TooltipTrigger as-child>
+                                <Link
+                                    href="/billing"
+                                    class="border-border text-muted-foreground/60 hover:border-foreground/40 relative flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-medium transition-colors"
+                                    aria-label="Своё число слайдов до 30 — в платных тарифах, перейти к тарифам"
+                                >
+                                    до {{ MAX_SLIDES }}
+                                    <span
+                                        class="bg-foreground text-background pointer-events-none absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full"
+                                    >
+                                        <Lock class="size-2.5" />
+                                    </span>
+                                </Link>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                Открыть за {{ entryPrice }} ₽
+                            </TooltipContent>
+                        </Tooltip>
+                        <div
+                            v-else
+                            class="flex h-11 items-center rounded-lg border transition-colors"
+                            :class="
+                                custom
+                                    ? 'border-action ring-action/30 ring-2'
+                                    : 'border-border'
+                            "
+                        >
+                            <button
+                                type="button"
+                                class="text-muted-foreground hover:text-foreground flex h-full w-10 cursor-pointer items-center justify-center disabled:cursor-default disabled:opacity-40"
+                                aria-label="Меньше слайдов"
+                                :disabled="slideCount <= MIN_SLIDES"
+                                @click="setCount(slideCount - 1)"
+                            >
+                                <Minus class="size-4" />
+                            </button>
+                            <input
+                                type="number"
+                                inputmode="numeric"
+                                :min="MIN_SLIDES"
+                                :max="MAX_SLIDES"
+                                :value="slideCount"
+                                aria-label="Сколько слайдов"
+                                class="h-full w-12 [appearance:textfield] bg-transparent text-center text-sm font-semibold tabular-nums outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                @change="
+                                    setCount(
+                                        Number(
+                                            ($event.target as HTMLInputElement)
+                                                .value,
+                                        ),
+                                    );
+                                    ($event.target as HTMLInputElement).value =
+                                        String(slideCount);
+                                "
+                            />
+                            <button
+                                type="button"
+                                class="text-muted-foreground hover:text-foreground flex h-full w-10 cursor-pointer items-center justify-center disabled:cursor-default disabled:opacity-40"
+                                aria-label="Больше слайдов"
+                                :disabled="slideCount >= MAX_SLIDES"
+                                @click="setCount(slideCount + 1)"
+                            >
+                                <Plus class="size-4" />
+                            </button>
+                        </div>
                     </div>
                 </TooltipProvider>
                 <InputError :message="errors.slide_count" />

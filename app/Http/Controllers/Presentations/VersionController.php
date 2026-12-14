@@ -9,6 +9,7 @@ use App\Models\Presentation;
 use App\Models\PresentationVersion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 /**
  * История версий презентации: список и откат.
@@ -124,13 +125,22 @@ class VersionController extends Controller
         ]);
     }
 
-    public function restore(Presentation $presentation, PresentationVersion $version): RedirectResponse
+    public function restore(Request $request, Presentation $presentation, PresentationVersion $version): RedirectResponse|JsonResponse
     {
         $this->authorize('update', $presentation);
 
         abort_unless($version->presentation_id === $presentation->id, 404);
 
-        if ($presentation->status->isPending()) {
+        // Нельзя, пока презентация ещё создаётся. Перепечатка файла после
+        // правки — не помеха: структура уже есть, откат её просто заменит
+        // (так же «Отменить» на странице презентации)
+        $creating = $presentation->status->isPending() && empty($presentation->outline['slides']);
+
+        if ($creating) {
+            if ($request->wantsJson()) {
+                return response()->json(['message' => 'Презентация ещё печатается — откатить можно через минуту.'], 409);
+            }
+
             return back()->with('toast', [
                 'type' => 'info',
                 'message' => 'Презентация ещё печатается — откатить можно через минуту.',
@@ -148,6 +158,11 @@ class VersionController extends Controller
         ]);
 
         RenderPresentation::dispatch($presentation);
+
+        // Страница презентации возвращает версию без перезагрузки
+        if ($request->wantsJson()) {
+            return $this->state($presentation);
+        }
 
         return back()->with('toast', [
             'type' => 'success',

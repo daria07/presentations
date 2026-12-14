@@ -29,7 +29,8 @@ class GeneratePresentation implements ShouldQueue
 
     public int $tries = 2;
 
-    public int $timeout = 300;
+    // Структура на 30 слайдов пишется до нескольких минут (ClaudeClient — до 400 с)
+    public int $timeout = 480;
 
     /**
      * @param  string|null  $spent  чем заплатили за эту генерацию:

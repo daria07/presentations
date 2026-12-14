@@ -135,6 +135,8 @@ class PresentationController extends Controller
             'themes' => Looks::themes(),
             'palettes' => Looks::palettes(),
             'templates' => Templates::forUi(),
+            // Типы слайдов для меню слайда
+            'layouts' => $this->layouts(),
             // Правки через ИИ прямо на странице презентации
             'aiEdits' => [
                 'limit' => $request->user()->aiEditsLimit(),
