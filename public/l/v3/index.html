@@ -473,6 +473,323 @@
                 color: #29251f;
                 text-underline-offset: 6px;
             }
+            /* ===== Новые блоки: «Как это работает», «Шаблоны» ===== */
+            .lp-sec {
+                position: relative;
+                overflow: hidden;
+                background: #f4e7ce;
+                color: #29251f;
+            }
+            .lp-wrap {
+                position: relative;
+                max-width: 1280px;
+                margin: 0 auto;
+                padding: 96px 24px;
+                display: flex;
+                flex-direction: column;
+                gap: 40px;
+            }
+            .lp-head {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 16px 64px;
+                align-items: flex-end;
+                justify-content: space-between;
+            }
+            .lp-h2 {
+                flex: 1 1 480px;
+                margin: 0;
+                font-family: Unbounded, system-ui, sans-serif;
+                font-weight: 600;
+                font-size: clamp(28px, 3.3vw, 44px);
+                line-height: 1.08;
+            }
+            .lp-lead {
+                flex: 1 1 360px;
+                margin: 0;
+                font-size: 18px;
+                line-height: 1.5;
+                color: #5c4a3a;
+            }
+            .lp-h3 {
+                margin: 0;
+                font-family: Unbounded, system-ui, sans-serif;
+                font-weight: 600;
+                font-size: clamp(20px, 2vw, 26px);
+            }
+            .lp-card {
+                background: #fbf5ea;
+                border: 1px solid #e6d3b0;
+                border-radius: 10px;
+                box-shadow:
+                    0 10px 24px rgba(112, 71, 47, 0.14),
+                    0 2px 4px rgba(112, 71, 47, 0.08),
+                    inset 0 1px 0 #fff;
+            }
+
+            /* Шаги */
+            .lp-steps {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 20px;
+                counter-reset: none;
+            }
+            .lp-step {
+                padding: 28px;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+            .lp-num {
+                width: 44px;
+                height: 44px;
+                border-radius: 8px;
+                background: #b9783e;
+                color: #fbf5ea;
+                font-family: Unbounded, system-ui, sans-serif;
+                font-size: 16px;
+                font-weight: 600;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow:
+                    0 4px 7px rgba(150, 80, 30, 0.28),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+            }
+            .lp-step-t {
+                margin: 6px 0 0;
+                font-size: 20px;
+                font-weight: 700;
+                line-height: 1.3;
+            }
+            .lp-step-d {
+                margin: 0;
+                font-size: 15.5px;
+                line-height: 1.5;
+                color: #5c4a3a;
+            }
+
+            /* Что загрузить / что поправить */
+            .lp-two {
+                display: grid;
+                grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+                gap: 20px;
+                align-items: stretch;
+            }
+            .lp-panel {
+                padding: clamp(28px, 3.5vw, 44px);
+                display: flex;
+                flex-direction: column;
+                gap: 24px;
+            }
+            .lp-panel--dark {
+                background: #70472f;
+                border-color: #70472f;
+                color: #f4e7ce;
+                box-shadow: 0 12px 21px rgba(60, 30, 10, 0.3);
+            }
+            .lp-list {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: grid;
+                gap: 18px;
+            }
+            .lp-panel--dark .lp-list {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 18px 32px;
+            }
+            .lp-list li {
+                display: flex;
+                gap: 14px;
+                font-size: 15.5px;
+                line-height: 1.5;
+                color: #5c4a3a;
+            }
+            .lp-panel--dark .lp-list li {
+                color: #e4d3b6;
+            }
+            .lp-list b {
+                display: block;
+                margin-bottom: 2px;
+                font-size: 17px;
+                color: #29251f;
+            }
+            .lp-panel--dark .lp-list b {
+                color: #fbf5ea;
+            }
+            .lp-ico {
+                flex: none;
+                width: 36px;
+                height: 36px;
+                border-radius: 8px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #f1dfc0;
+                color: #8a5a32;
+            }
+            .lp-panel--dark .lp-ico {
+                background: rgba(255, 235, 210, 0.1);
+                color: #f2c089;
+            }
+            .lp-ico svg {
+                width: 20px;
+                height: 20px;
+            }
+
+            /* Галерея шаблонов */
+            .lp-tpl-group {
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+            }
+            .lp-tpl-label {
+                margin: 0;
+                font-size: 14px;
+                font-weight: 700;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: #8a5a32;
+            }
+            /* Слайдер шаблонов: разметка и поведение — как у примеров (.ex-*),
+               только на светлом фоне */
+            .tpl-slider.swiper {
+                box-sizing: border-box;
+                width: calc(100% + 28px);
+                min-width: 0;
+                margin: -10px -14px -24px;
+                padding: 10px 14px 24px;
+            }
+            .tpl-slider .swiper-slide {
+                display: flex;
+                height: auto;
+                box-sizing: border-box;
+            }
+            .tpl-nav button {
+                border-color: #d9bf96;
+                background: #fbf5ea;
+                color: #70472f;
+            }
+            .tpl-nav button:hover {
+                background: #f1dfc0;
+            }
+            /* Точки — свои, а не .ex-pagination: с общим классом Swiper примеров
+               находил первую подходящую обёртку и рисовал точки не у себя */
+            .tpl-pagination {
+                margin-top: 20px;
+                display: flex;
+                justify-content: center;
+                gap: 8px;
+            }
+            .tpl-pagination .swiper-pagination-bullet {
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: rgba(112, 71, 47, 0.3);
+                cursor: pointer;
+                transition:
+                    background 0.2s ease,
+                    width 0.2s ease;
+            }
+            .tpl-pagination .swiper-pagination-bullet-active {
+                width: 22px;
+                border-radius: 4px;
+                background: #70472f;
+            }
+            .lp-tpl-card {
+                padding: 10px 10px 18px;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                text-decoration: none;
+                color: #29251f;
+                transition:
+                    transform 0.2s ease,
+                    box-shadow 0.2s ease,
+                    border-color 0.2s ease;
+            }
+            /* Наведение на шаблон — как у примеров: тень глубже, картинка
+               светлее, подпись подчёркнута; плюс карточка приподнимается
+               и рамка становится цвета акцента */
+            .lp-tpl-card:hover {
+                color: #29251f;
+                border-color: #b9783e;
+                transform: translateY(-4px);
+                box-shadow:
+                    0 18px 32px rgba(112, 71, 47, 0.22),
+                    0 2px 4px rgba(112, 71, 47, 0.08),
+                    inset 0 1px 0 #fff;
+            }
+            .lp-tpl-card:hover img {
+                filter: brightness(1.06);
+            }
+            .lp-tpl-card:hover .lp-tpl-pick {
+                text-decoration: underline;
+                text-underline-offset: 3px;
+            }
+            .lp-tpl-card img {
+                transition: filter 0.2s ease;
+                display: block;
+                width: 100%;
+                height: auto;
+                aspect-ratio: 7 / 6;
+                object-fit: cover;
+                object-position: top;
+                border-radius: 6px;
+                margin-bottom: 10px;
+                background: #ead9ba;
+            }
+            .lp-tpl-name {
+                padding: 0 6px;
+                font-size: 18px;
+                font-weight: 700;
+            }
+            .lp-tpl-note {
+                padding: 0 6px;
+                font-size: 14.5px;
+                line-height: 1.45;
+                color: #5c4a3a;
+            }
+            .lp-tpl-pick {
+                padding: 6px 6px 0;
+                font-size: 14px;
+                font-weight: 700;
+                color: #70472f;
+            }
+
+            @media (max-width: 1080px) {
+                .lp-steps {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+                .lp-two {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+            }
+            @media (max-width: 720px) {
+                .lp-wrap {
+                    padding: 72px 20px;
+                }
+                .lp-steps,
+                .lp-panel--dark .lp-list {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+            }
+            .lp-note {
+                margin: auto 0 0;
+                padding-top: 18px;
+                border-top: 1px solid #ead9ba;
+                font-size: 14px;
+                line-height: 1.5;
+                color: #8a6a4a;
+            }
+            /* «Как это работает» идёт сразу за блоком «Не трать время…» — без двойного отступа */
+            #how .lp-wrap {
+                padding-top: 16px;
+            }
         </style>
         <link rel="stylesheet" href="/l/v3/vendor/swiper.min.css" />
     </head>
@@ -693,6 +1010,12 @@
                                 href="#how"
                                 style="color: #29251f; text-decoration: none"
                                 >Как работает</a
+                            >
+                            <a
+                                class="h-text"
+                                href="#templates"
+                                style="color: #29251f; text-decoration: none"
+                                >Шаблоны</a
                             >
                             <a
                                 class="h-text"
@@ -1128,269 +1451,6 @@
                         gap: 40px;
                     "
                 >
-                    <div
-                        style="display: flex; flex-direction: column; gap: 12px"
-                    >
-                        <h2
-                            style="
-                                margin: 0;
-                                font-family: Unbounded, system-ui, sans-serif;
-                                font-weight: 600;
-                                font-size: clamp(28px, 3.3vw, 44px);
-                                line-height: 1.08;
-                                color: #29251f;
-                            "
-                        >
-                            Знакомо?
-                        </h2>
-                    </div>
-                    <div
-                        style="
-                            display: grid;
-                            grid-template-columns: repeat(
-                                auto-fit,
-                                minmax(240px, 1fr)
-                            );
-                            gap: 20px;
-                        "
-                    >
-                        <div
-                            style="
-                                background: #fbf5ea;
-                                border: 1px solid #e6d3b0;
-                                border-radius: 10px;
-                                padding: 28px;
-                                display: flex;
-                                flex-direction: column;
-                                gap: 22px;
-                                min-height: 200px;
-                                box-sizing: border-box;
-                                box-shadow:
-                                    0 10px 24px rgba(112, 71, 47, 0.14),
-                                    0 2px 4px rgba(112, 71, 47, 0.08),
-                                    inset 0 1px 0 #fff;
-                            "
-                        >
-                            <span
-                                style="
-                                    width: 52px;
-                                    height: 52px;
-                                    border-radius: 6px;
-                                    background: #b9783e;
-                                    box-shadow:
-                                        0 4px 7px rgba(150, 80, 30, 0.28),
-                                        inset 0 1px 0 rgba(255, 255, 255, 0.4);
-                                    display: flex;
-                                    align-items: center;
-                                    justify-content: center;
-                                "
-                            >
-                                <svg
-                                    width="26"
-                                    height="26"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="#FBF5EA"
-                                    stroke-width="1.9"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path
-                                        d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9 2h6"
-                                    ></path>
-                                </svg>
-                            </span>
-                            <p
-                                style="
-                                    margin: 0;
-                                    font-size: 21px;
-                                    font-weight: 700;
-                                    line-height: 1.3;
-                                "
-                            >
-                                Срочно нужна презентация
-                            </p>
-                        </div>
-
-                        <div
-                            style="
-                                background: #fbf5ea;
-                                border: 1px solid #e6d3b0;
-                                border-radius: 10px;
-                                padding: 28px;
-                                display: flex;
-                                flex-direction: column;
-                                gap: 22px;
-                                min-height: 200px;
-                                box-sizing: border-box;
-                                box-shadow:
-                                    0 10px 24px rgba(112, 71, 47, 0.14),
-                                    0 2px 4px rgba(112, 71, 47, 0.08),
-                                    inset 0 1px 0 #fff;
-                            "
-                        >
-                            <span
-                                style="
-                                    width: 52px;
-                                    height: 52px;
-                                    border-radius: 6px;
-                                    background: #b9783e;
-                                    box-shadow:
-                                        0 4px 7px rgba(150, 80, 30, 0.28),
-                                        inset 0 1px 0 rgba(255, 255, 255, 0.4);
-                                    display: flex;
-                                    align-items: center;
-                                    justify-content: center;
-                                "
-                            >
-                                <svg
-                                    width="26"
-                                    height="26"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="#FBF5EA"
-                                    stroke-width="1.9"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path
-                                        d="M6 2h12M6 22h12M7 2c0 5 10 5 10 10S7 17 7 22M17 2c0 5-10 5-10 10s10 5 10 10"
-                                    ></path>
-                                </svg>
-                            </span>
-                            <p
-                                style="
-                                    margin: 0;
-                                    font-size: 21px;
-                                    font-weight: 700;
-                                    line-height: 1.3;
-                                "
-                            >
-                                Нет времени создавать
-                            </p>
-                        </div>
-
-                        <div
-                            style="
-                                background: #fbf5ea;
-                                border: 1px solid #e6d3b0;
-                                border-radius: 10px;
-                                padding: 28px;
-                                display: flex;
-                                flex-direction: column;
-                                gap: 22px;
-                                min-height: 200px;
-                                box-sizing: border-box;
-                                box-shadow:
-                                    0 10px 24px rgba(112, 71, 47, 0.14),
-                                    0 2px 4px rgba(112, 71, 47, 0.08),
-                                    inset 0 1px 0 #fff;
-                            "
-                        >
-                            <span
-                                style="
-                                    width: 52px;
-                                    height: 52px;
-                                    border-radius: 6px;
-                                    background: #b9783e;
-                                    box-shadow:
-                                        0 4px 7px rgba(150, 80, 30, 0.28),
-                                        inset 0 1px 0 rgba(255, 255, 255, 0.4);
-                                    display: flex;
-                                    align-items: center;
-                                    justify-content: center;
-                                "
-                            >
-                                <svg
-                                    width="26"
-                                    height="26"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="#FBF5EA"
-                                    stroke-width="1.9"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path
-                                        d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"
-                                    ></path>
-                                </svg>
-                            </span>
-                            <p
-                                style="
-                                    margin: 0;
-                                    font-size: 21px;
-                                    font-weight: 700;
-                                    line-height: 1.3;
-                                "
-                            >
-                                Не хочется тратить время на поиск информации
-                            </p>
-                        </div>
-
-                        <div
-                            style="
-                                background: #fbf5ea;
-                                border: 1px solid #e6d3b0;
-                                border-radius: 10px;
-                                padding: 28px;
-                                display: flex;
-                                flex-direction: column;
-                                gap: 22px;
-                                min-height: 200px;
-                                box-sizing: border-box;
-                                box-shadow:
-                                    0 10px 24px rgba(112, 71, 47, 0.14),
-                                    0 2px 4px rgba(112, 71, 47, 0.08),
-                                    inset 0 1px 0 #fff;
-                            "
-                        >
-                            <span
-                                style="
-                                    width: 52px;
-                                    height: 52px;
-                                    border-radius: 6px;
-                                    background: #b9783e;
-                                    box-shadow:
-                                        0 4px 7px rgba(150, 80, 30, 0.28),
-                                        inset 0 1px 0 rgba(255, 255, 255, 0.4);
-                                    display: flex;
-                                    align-items: center;
-                                    justify-content: center;
-                                "
-                            >
-                                <svg
-                                    width="26"
-                                    height="26"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="#FBF5EA"
-                                    stroke-width="1.9"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path
-                                        d="M12 21a9 9 0 1 1 9-9c0 2.5-2 3-3.5 3H15a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 21zM7.5 10.5h.01M12 7.5h.01M16.5 10.5h.01"
-                                    ></path>
-                                </svg>
-                            </span>
-                            <p
-                                style="
-                                    margin: 0;
-                                    font-size: 21px;
-                                    font-weight: 700;
-                                    line-height: 1.3;
-                                "
-                            >
-                                …и на оформление
-                            </p>
-                        </div>
-                    </div>
-
                     <div style="position: relative">
                         <div
                             aria-hidden="true"
@@ -1551,8 +1611,365 @@
             </section>
 
             <!-- SOLUTION -->
+            <!-- КАК ЭТО РАБОТАЕТ: шаги, что загрузить, что поправить -->
+            <section id="how" class="lp-sec">
+                <div class="lp-wrap">
+                    <div class="lp-head">
+                        <h2 class="lp-h2">Как это работает</h2>
+                        <p class="lp-lead">
+                            От темы до готовой презентации — около пяти минут.
+                            Ничего устанавливать не нужно: всё в браузере, и с
+                            телефона тоже.
+                        </p>
+                    </div>
+                    <ol class="lp-steps">
+                        <li class="lp-card lp-step">
+                            <span class="lp-num">01</span>
+                            <p class="lp-step-t">
+                                Напиши тему или вставь текст
+                            </p>
+                            <p class="lp-step-d">
+                                Хватит одной строки: «Итоги квартала для совета
+                                директоров». Или вставь свой материал — до
+                                60&nbsp;000 знаков, это около 40 страниц.
+                            </p>
+                        </li>
+                        <li class="lp-card lp-step">
+                            <span class="lp-num">02</span>
+                            <p class="lp-step-t">Ответь на пару вопросов</p>
+                            <p class="lp-step-d">
+                                Нейросеть уточнит, для кого выступление и на чём
+                                сделать акцент. Здесь же выбираешь шаблон и
+                                число слайдов — от 4 до 30.
+                            </p>
+                        </li>
+                        <li class="lp-card lp-step">
+                            <span class="lp-num">03</span>
+                            <p class="lp-step-t">Получи готовую презентацию</p>
+                            <p class="lp-step-d">
+                                Одна нейросеть ищет материал, вторая
+                                раскладывает его по слайдам, третья рисует
+                                картинки. Обычно это меньше пяти минут.
+                            </p>
+                        </li>
+                        <li class="lp-card lp-step">
+                            <span class="lp-num">04</span>
+                            <p class="lp-step-t">Поправь и забери</p>
+                            <p class="lp-step-d">
+                                Правь текст прямо на слайде или попроси ИИ.
+                                Скачай PDF, отправь ссылку или покажи на весь
+                                экран — с любого устройства.
+                            </p>
+                        </li>
+                    </ol>
+                    <div class="lp-two">
+                        <div class="lp-card lp-panel">
+                            <h3 class="lp-h3">Что можно загрузить</h3>
+                            <ul class="lp-list">
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path
+                                                d="M4 7V5h16v2M9 19h6M12 5v14"
+                                            ></path></svg></span
+                                    ><span
+                                        ><b>Тему</b>Одной строкой или подробно,
+                                        с пожеланиями: для кого, сколько минут,
+                                        какие цифры показать.</span
+                                    >
+                                </li>
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path
+                                                d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"
+                                            ></path></svg></span
+                                    ><span
+                                        ><b>Свой текст</b>Отчёт, статью,
+                                        конспект, расшифровку встречи, главу
+                                        методички. Соберём строго по нему —
+                                        фактов, которых в тексте нет, не
+                                        появится.</span
+                                    >
+                                </li>
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path
+                                                d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"
+                                            ></path>
+                                            <path d="m14 19.5 3-3 3 3"></path>
+                                            <path d="M17 22v-5.5"></path>
+                                            <circle
+                                                cx="9"
+                                                cy="9"
+                                                r="2"
+                                            ></circle></svg></span
+                                    ><span
+                                        ><b>Свои картинки</b>JPG, PNG или WebP —
+                                        на любой слайд вместо нарисованной
+                                        нейросетью.</span
+                                    >
+                                </li>
+                            </ul>
+                            <p class="lp-note">
+                                Файлы Word и PDF пока не загружаются — скопируй
+                                из них текст и вставь.
+                            </p>
+                        </div>
+                        <div class="lp-card lp-panel lp-panel--dark">
+                            <h3 class="lp-h3">Что можно поправить</h3>
+                            <ul class="lp-list">
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path
+                                                d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+                                            ></path>
+                                            <path
+                                                d="m15 5 4 4"
+                                            ></path></svg></span
+                                    ><span
+                                        ><b>Любой текст</b>Нажми на него прямо
+                                        на слайде и исправь.</span
+                                    >
+                                </li>
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path
+                                                d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"
+                                            ></path>
+                                            <path d="m14 7 3 3"></path>
+                                            <path d="M5 6v4"></path>
+                                            <path d="M19 14v4"></path>
+                                            <path d="M10 2v2"></path>
+                                            <path d="M7 8H3"></path>
+                                            <path d="M21 16h-4"></path>
+                                            <path
+                                                d="M11 3H9"
+                                            ></path></svg></span
+                                    ><span
+                                        ><b>Правки через ИИ</b>«Сделай короче»,
+                                        «добавь слайд про риски» — для всей
+                                        презентации или одного слайда.</span
+                                    >
+                                </li>
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path
+                                                d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"
+                                            ></path>
+                                            <path d="m14 19.5 3-3 3 3"></path>
+                                            <path d="M17 22v-5.5"></path>
+                                            <circle
+                                                cx="9"
+                                                cy="9"
+                                                r="2"
+                                            ></circle></svg></span
+                                    ><span
+                                        ><b>Картинки</b>Загрузи свою или попроси
+                                        ИИ поправить и перерисовать.</span
+                                    >
+                                </li>
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <rect
+                                                width="18"
+                                                height="7"
+                                                x="3"
+                                                y="3"
+                                                rx="1"
+                                            ></rect>
+                                            <rect
+                                                width="9"
+                                                height="7"
+                                                x="3"
+                                                y="14"
+                                                rx="1"
+                                            ></rect>
+                                            <rect
+                                                width="5"
+                                                height="7"
+                                                x="16"
+                                                y="14"
+                                                rx="1"
+                                            ></rect></svg></span
+                                    ><span
+                                        ><b>Тип слайда</b>Пункты, этапы,
+                                        сравнение, цифры, график, цитата,
+                                        хронология — 13 типов.</span
+                                    >
+                                </li>
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path
+                                                d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"
+                                            ></path></svg></span
+                                    ><span
+                                        ><b>Порядок слайдов</b>Перетаскивай
+                                        слайды и пункты, добавляй и
+                                        удаляй.</span
+                                    >
+                                </li>
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path
+                                                d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"
+                                            ></path>
+                                            <circle
+                                                cx="13.5"
+                                                cy="6.5"
+                                                r=".5"
+                                                fill="currentColor"
+                                            ></circle>
+                                            <circle
+                                                cx="17.5"
+                                                cy="10.5"
+                                                r=".5"
+                                                fill="currentColor"
+                                            ></circle>
+                                            <circle
+                                                cx="6.5"
+                                                cy="12.5"
+                                                r=".5"
+                                                fill="currentColor"
+                                            ></circle>
+                                            <circle
+                                                cx="8.5"
+                                                cy="7.5"
+                                                r=".5"
+                                                fill="currentColor"
+                                            ></circle></svg></span
+                                    ><span
+                                        ><b>Шаблон и цвета</b>В один клик —
+                                        текст и картинки останутся.</span
+                                    >
+                                </li>
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path d="M12 19v3"></path>
+                                            <path
+                                                d="M19 10v2a7 7 0 0 1-14 0v-2"
+                                            ></path>
+                                            <rect
+                                                x="9"
+                                                y="2"
+                                                width="6"
+                                                height="13"
+                                                rx="3"
+                                            ></rect></svg></span
+                                    ><span
+                                        ><b>Речь докладчика</b>Текст к каждому
+                                        слайду: напишешь сам или попросишь
+                                        ИИ.</span
+                                    >
+                                </li>
+                                <li>
+                                    <span class="lp-ico" aria-hidden="true"
+                                        ><svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path
+                                                d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"
+                                            ></path>
+                                            <path d="M3 3v5h5"></path>
+                                            <path
+                                                d="M12 7v5l4 2"
+                                            ></path></svg></span
+                                    ><span
+                                        ><b>История версий</b>Любую правку можно
+                                        отменить и вернуться назад.</span
+                                    >
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <section
-                id="how"
+                id="inside"
                 style="
                     position: relative;
                     overflow: hidden;
@@ -2145,274 +2562,210 @@
                         </div>
                         <div class="ex-pagination" aria-hidden="true"></div>
                     </div>
+                </div>
+            </section>
 
+            <!-- ШАБЛОНЫ: все шаблоны слайдером, как примеры. Клик запоминает шаблон
+                 (localStorage, см. скрипт внизу) — в приложении он будет
+                 выбран на шаге вопросов. Превью — /images/templates/<ключ>.webp,
+                 ключи и названия — как в config/deck.php -->
+            <section id="templates" class="lp-sec" style="background: #f8eedc">
+                <div class="lp-wrap">
+                    <div class="lp-head">
+                        <h2 class="lp-h2">Шаблоны под любую задачу</h2>
+                        <p class="lp-lead">
+                            Выбери шаблон — и собирай презентацию сразу в нём.
+                            Поменять можно и потом, в один клик: текст и
+                            картинки останутся. Каждую неделю добавляем новые
+                            шаблоны.
+                        </p>
+                    </div>
                     <div
                         style="display: flex; flex-direction: column; gap: 24px"
                     >
-                        <h3
-                            style="
-                                margin: 0;
-                                font-family: Unbounded, system-ui, sans-serif;
-                                font-weight: 600;
-                                font-size: clamp(22px, 2.2vw, 28px);
-                            "
-                        >
-                            Как работает наш продукт
-                        </h3>
-                        <ol
-                            style="
-                                margin: 0;
-                                padding: 0;
-                                list-style: none;
-                                display: grid;
-                                grid-template-columns: repeat(
-                                    auto-fit,
-                                    minmax(180px, 1fr)
-                                );
-                                gap: 16px;
-                            "
-                        >
-                            <li
-                                style="
-                                    display: flex;
-                                    flex-direction: column;
-                                    gap: 16px;
-                                    padding: 22px;
-                                    border-radius: 10px;
-                                    background: #fbf5ea;
-                                    border: 1px solid #e6d3b0;
-                                    color: #29251f;
-                                    box-shadow:
-                                        0 8px 14px rgba(0, 0, 0, 0.3),
-                                        inset 0 1px 0 #fff;
-                                "
-                            >
-                                <span
-                                    style="
-                                        width: 44px;
-                                        height: 44px;
-                                        box-sizing: border-box;
-                                        border-radius: 50%;
-                                        background: transparent;
-                                        border: 1.5px solid #70472f;
-                                        color: #70472f;
-                                        font-family:
-                                            Unbounded, system-ui, sans-serif;
-                                        font-size: 20px;
-                                        font-weight: 600;
-                                        line-height: 1;
-                                        font-variant-numeric: lining-nums
-                                            tabular-nums;
-                                        display: flex;
-                                        align-items: center;
-                                        justify-content: center;
-                                        text-align: center;
-                                    "
-                                    >1</span
+                        <div class="ex-head">
+                            <p class="lp-tpl-label">
+                                От строгих до дизайнерских · новые каждую неделю
+                            </p>
+                            <div class="ex-nav tpl-nav">
+                                <button
+                                    type="button"
+                                    class="tpl-prev"
+                                    aria-label="Предыдущие шаблоны"
                                 >
-                                <span
-                                    style="
-                                        font-size: 18px;
-                                        font-weight: 700;
-                                        line-height: 1.35;
-                                    "
-                                    >Вводишь тему</span
+                                    ←
+                                </button>
+                                <button
+                                    type="button"
+                                    class="tpl-next"
+                                    aria-label="Следующие шаблоны"
                                 >
-                            </li>
-
-                            <li
-                                style="
-                                    display: flex;
-                                    flex-direction: column;
-                                    gap: 16px;
-                                    padding: 22px;
-                                    border-radius: 10px;
-                                    background: #fbf5ea;
-                                    border: 1px solid #e6d3b0;
-                                    color: #29251f;
-                                    box-shadow:
-                                        0 8px 14px rgba(0, 0, 0, 0.3),
-                                        inset 0 1px 0 #fff;
-                                "
-                            >
-                                <span
-                                    style="
-                                        width: 44px;
-                                        height: 44px;
-                                        box-sizing: border-box;
-                                        border-radius: 50%;
-                                        background: transparent;
-                                        border: 1.5px solid #70472f;
-                                        color: #70472f;
-                                        font-family:
-                                            Unbounded, system-ui, sans-serif;
-                                        font-size: 20px;
-                                        font-weight: 600;
-                                        line-height: 1;
-                                        font-variant-numeric: lining-nums
-                                            tabular-nums;
-                                        display: flex;
-                                        align-items: center;
-                                        justify-content: center;
-                                        text-align: center;
-                                    "
-                                    >2</span
+                                    →
+                                </button>
+                            </div>
+                        </div>
+                        <div class="tpl-slider swiper" aria-label="Шаблоны">
+                            <div class="swiper-wrapper">
+                                <a
+                                    class="lp-card lp-tpl-card swiper-slide cta-link"
+                                    href="/try"
+                                    data-template="precise"
+                                    ><img
+                                        src="/images/templates/precise.webp"
+                                        alt="Шаблон «Строгий»: обложка и слайды"
+                                        width="720"
+                                        height="617"
+                                        loading="lazy"
+                                    /><span class="lp-tpl-name">Строгий</span
+                                    ><span class="lp-tpl-note"
+                                        >Прямые углы, волосяные линии, деловой
+                                        тон</span
+                                    ><span class="lp-tpl-pick"
+                                        >Собрать в этом шаблоне →</span
+                                    ></a
+                                ><a
+                                    class="lp-card lp-tpl-card swiper-slide cta-link"
+                                    href="/try"
+                                    data-template="luxury"
+                                    ><img
+                                        src="/images/templates/luxury.webp"
+                                        alt="Шаблон «Премиум»: обложка и слайды"
+                                        width="720"
+                                        height="617"
+                                        loading="lazy"
+                                    /><span class="lp-tpl-name">Премиум</span
+                                    ><span class="lp-tpl-note"
+                                        >Журнальная типографика, молочный фон и
+                                        глубокий бордовый</span
+                                    ><span class="lp-tpl-pick"
+                                        >Собрать в этом шаблоне →</span
+                                    ></a
+                                ><a
+                                    class="lp-card lp-tpl-card swiper-slide cta-link"
+                                    href="/try"
+                                    data-template="swiss"
+                                    ><img
+                                        src="/images/templates/swiss.webp"
+                                        alt="Шаблон «Швейцарский»: обложка и слайды"
+                                        width="720"
+                                        height="617"
+                                        loading="lazy"
+                                    /><span class="lp-tpl-name"
+                                        >Швейцарский</span
+                                    ><span class="lp-tpl-note"
+                                        >Типографическая сетка, крупные
+                                        заголовки и красные акценты</span
+                                    ><span class="lp-tpl-pick"
+                                        >Собрать в этом шаблоне →</span
+                                    ></a
+                                ><a
+                                    class="lp-card lp-tpl-card swiper-slide cta-link"
+                                    href="/try"
+                                    data-template="neon"
+                                    ><img
+                                        src="/images/templates/neon.webp"
+                                        alt="Шаблон «Неон»: обложка и слайды"
+                                        width="720"
+                                        height="617"
+                                        loading="lazy"
+                                    /><span class="lp-tpl-name">Неон</span
+                                    ><span class="lp-tpl-note"
+                                        >Технологичный, контрастный,
+                                        цифровой</span
+                                    ><span class="lp-tpl-pick"
+                                        >Собрать в этом шаблоне →</span
+                                    ></a
+                                ><a
+                                    class="lp-card lp-tpl-card swiper-slide cta-link"
+                                    href="/try"
+                                    data-template="bold"
+                                    ><img
+                                        src="/images/templates/bold.webp"
+                                        alt="Шаблон «Модный»: обложка и слайды"
+                                        width="720"
+                                        height="617"
+                                        loading="lazy"
+                                    /><span class="lp-tpl-name">Модный</span
+                                    ><span class="lp-tpl-note"
+                                        >Крупный гротеск, скругления, мягкие
+                                        тени</span
+                                    ><span class="lp-tpl-pick"
+                                        >Собрать в этом шаблоне →</span
+                                    ></a
+                                ><a
+                                    class="lp-card lp-tpl-card swiper-slide cta-link"
+                                    href="/try"
+                                    data-template="brutalist"
+                                    ><img
+                                        src="/images/templates/brutalist.webp"
+                                        alt="Шаблон «Брутализм»: обложка и слайды"
+                                        width="720"
+                                        height="617"
+                                        loading="lazy"
+                                    /><span class="lp-tpl-name">Брутализм</span
+                                    ><span class="lp-tpl-note"
+                                        >Крупная типографика, чёрные блоки и
+                                        кислотный акцент</span
+                                    ><span class="lp-tpl-pick"
+                                        >Собрать в этом шаблоне →</span
+                                    ></a
+                                ><a
+                                    class="lp-card lp-tpl-card swiper-slide cta-link"
+                                    href="/try"
+                                    data-template="organic"
+                                    ><img
+                                        src="/images/templates/organic.webp"
+                                        alt="Шаблон «Органический»: обложка и слайды"
+                                        width="720"
+                                        height="617"
+                                        loading="lazy"
+                                    /><span class="lp-tpl-name"
+                                        >Органический</span
+                                    ><span class="lp-tpl-note"
+                                        >Тёплый, естественный и спокойный</span
+                                    ><span class="lp-tpl-pick"
+                                        >Собрать в этом шаблоне →</span
+                                    ></a
+                                ><a
+                                    class="lp-card lp-tpl-card swiper-slide cta-link"
+                                    href="/try"
+                                    data-template="soft"
+                                    ><img
+                                        src="/images/templates/soft.webp"
+                                        alt="Шаблон «Мягкий»: обложка и слайды"
+                                        width="720"
+                                        height="617"
+                                        loading="lazy"
+                                    /><span class="lp-tpl-name">Мягкий</span
+                                    ><span class="lp-tpl-note"
+                                        >Округлый шрифт, воздух, спокойный
+                                        ритм</span
+                                    ><span class="lp-tpl-pick"
+                                        >Собрать в этом шаблоне →</span
+                                    ></a
+                                ><a
+                                    class="lp-card lp-tpl-card swiper-slide cta-link"
+                                    href="/try"
+                                    data-template="memphis"
+                                    ><img
+                                        src="/images/templates/memphis.webp"
+                                        alt="Шаблон «Мемфис»: обложка и слайды"
+                                        width="720"
+                                        height="617"
+                                        loading="lazy"
+                                    /><span class="lp-tpl-name">Мемфис</span
+                                    ><span class="lp-tpl-note"
+                                        >Яркий, креативный, геометричный</span
+                                    ><span class="lp-tpl-pick"
+                                        >Собрать в этом шаблоне →</span
+                                    ></a
                                 >
-                                <span
-                                    style="
-                                        font-size: 18px;
-                                        font-weight: 700;
-                                        line-height: 1.35;
-                                    "
-                                    >Отвечаешь на уточняющие вопросы</span
-                                >
-                            </li>
-
-                            <li
-                                style="
-                                    display: flex;
-                                    flex-direction: column;
-                                    gap: 16px;
-                                    padding: 22px;
-                                    border-radius: 10px;
-                                    background: #fbf5ea;
-                                    border: 1px solid #e6d3b0;
-                                    color: #29251f;
-                                    box-shadow:
-                                        0 8px 14px rgba(0, 0, 0, 0.3),
-                                        inset 0 1px 0 #fff;
-                                "
-                            >
-                                <span
-                                    style="
-                                        width: 44px;
-                                        height: 44px;
-                                        box-sizing: border-box;
-                                        border-radius: 50%;
-                                        background: transparent;
-                                        border: 1.5px solid #70472f;
-                                        color: #70472f;
-                                        font-family:
-                                            Unbounded, system-ui, sans-serif;
-                                        font-size: 20px;
-                                        font-weight: 600;
-                                        line-height: 1;
-                                        font-variant-numeric: lining-nums
-                                            tabular-nums;
-                                        display: flex;
-                                        align-items: center;
-                                        justify-content: center;
-                                        text-align: center;
-                                    "
-                                    >3</span
-                                >
-                                <span
-                                    style="
-                                        font-size: 18px;
-                                        font-weight: 700;
-                                        line-height: 1.35;
-                                    "
-                                    >Получаешь готовую презентацию</span
-                                >
-                            </li>
-
-                            <li
-                                style="
-                                    display: flex;
-                                    flex-direction: column;
-                                    gap: 16px;
-                                    padding: 22px;
-                                    border-radius: 10px;
-                                    background: #fbf5ea;
-                                    border: 1px solid #e6d3b0;
-                                    color: #29251f;
-                                    box-shadow:
-                                        0 8px 14px rgba(0, 0, 0, 0.3),
-                                        inset 0 1px 0 #fff;
-                                "
-                            >
-                                <span
-                                    style="
-                                        width: 44px;
-                                        height: 44px;
-                                        box-sizing: border-box;
-                                        border-radius: 50%;
-                                        background: transparent;
-                                        border: 1.5px solid #70472f;
-                                        color: #70472f;
-                                        font-family:
-                                            Unbounded, system-ui, sans-serif;
-                                        font-size: 20px;
-                                        font-weight: 600;
-                                        line-height: 1;
-                                        font-variant-numeric: lining-nums
-                                            tabular-nums;
-                                        display: flex;
-                                        align-items: center;
-                                        justify-content: center;
-                                        text-align: center;
-                                    "
-                                    >4</span
-                                >
-                                <span
-                                    style="
-                                        font-size: 18px;
-                                        font-weight: 700;
-                                        line-height: 1.35;
-                                    "
-                                    >Редактируешь сам или с помощью ИИ</span
-                                >
-                            </li>
-
-                            <li
-                                style="
-                                    display: flex;
-                                    flex-direction: column;
-                                    gap: 16px;
-                                    padding: 22px;
-                                    border-radius: 10px;
-                                    background: #fbf5ea;
-                                    border: 1px solid #e6d3b0;
-                                    color: #29251f;
-                                    box-shadow:
-                                        0 8px 14px rgba(0, 0, 0, 0.3),
-                                        inset 0 1px 0 #fff;
-                                "
-                            >
-                                <span
-                                    style="
-                                        width: 44px;
-                                        height: 44px;
-                                        box-sizing: border-box;
-                                        border-radius: 50%;
-                                        background: transparent;
-                                        border: 1.5px solid #70472f;
-                                        color: #70472f;
-                                        font-family:
-                                            Unbounded, system-ui, sans-serif;
-                                        font-size: 20px;
-                                        font-weight: 600;
-                                        line-height: 1;
-                                        font-variant-numeric: lining-nums
-                                            tabular-nums;
-                                        display: flex;
-                                        align-items: center;
-                                        justify-content: center;
-                                        text-align: center;
-                                    "
-                                    >5</span
-                                >
-                                <span
-                                    style="
-                                        font-size: 18px;
-                                        font-weight: 700;
-                                        line-height: 1.35;
-                                    "
-                                    >Скачиваешь в PDF или отправляешь
-                                    ссылку</span
-                                >
-                            </li>
-                        </ol>
+                            </div>
+                            <div
+                                class="tpl-pagination"
+                                aria-hidden="true"
+                            ></div>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -3583,8 +3936,8 @@
                                 Сколько слайдов может быть в презентации?
                             </summary>
                             <p>
-                                От 4 до 20 — количество выбираешь сам перед
-                                созданием.
+                                От 4 до 30 — количество выбираешь сам перед
+                                созданием. В пробной — до 8.
                             </p>
                         </details>
                         <details class="faq-item faq-extra" hidden>
@@ -3760,6 +4113,12 @@
                                 href="#how"
                                 style="color: #e4d3b6; text-decoration: none"
                                 >Как работает</a
+                            >
+                            <a
+                                class="h-text"
+                                href="#templates"
+                                style="color: #e4d3b6; text-decoration: none"
+                                >Шаблоны</a
                             >
                             <a
                                 class="h-text"
@@ -3975,6 +4334,42 @@
                     watchOverflow: true,
                     navigation: { prevEl: '.ex-prev', nextEl: '.ex-next' },
                     pagination: { el: '.ex-pagination', clickable: true },
+                    breakpoints: {
+                        640: { slidesPerView: 2.15, spaceBetween: 20 },
+                        1024: {
+                            slidesPerView: 3,
+                            slidesPerGroup: 3,
+                            spaceBetween: 20,
+                        },
+                    },
+                });
+            });
+        </script>
+        <script>
+            /* Выбранный на лендинге шаблон: приложение (Show.vue, шаг вопросов)
+               возьмёт его из localStorage и выберет по умолчанию */
+            document.querySelectorAll('[data-template]').forEach(function (el) {
+                el.addEventListener('click', function () {
+                    try {
+                        localStorage.setItem(
+                            'slaidusha:start-template',
+                            el.getAttribute('data-template'),
+                        );
+                    } catch (e) {}
+                    if (window.ym)
+                        ym(113127868, 'reachGoal', 'landing_template');
+                });
+            });
+            // Слайдер шаблонов — как у примеров: телефон, планшет, компьютер
+            window.addEventListener('DOMContentLoaded', function () {
+                if (!window.Swiper) return;
+                new Swiper('.tpl-slider', {
+                    slidesPerView: 1.15,
+                    spaceBetween: 16,
+                    grabCursor: true,
+                    watchOverflow: true,
+                    navigation: { prevEl: '.tpl-prev', nextEl: '.tpl-next' },
+                    pagination: { el: '.tpl-pagination', clickable: true },
                     breakpoints: {
                         640: { slidesPerView: 2.15, spaceBetween: 20 },
                         1024: {

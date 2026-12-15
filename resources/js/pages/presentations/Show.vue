@@ -257,9 +257,25 @@ watch(
     { immediate: true },
 );
 /* Оформление до генерации — шаблоном: тема и гамма берутся из него.
-   По умолчанию «Строгая», как и раньше */
+   По умолчанию «Строгий», как и раньше */
+/* Шаблон, выбранный на лендинге (/l/v3, блок «Шаблоны»): лендинг кладёт
+   ключ в localStorage, здесь он выбран по умолчанию. После отправки
+   ответов ключ стираем — следующая презентация снова начнётся со «Строгого» */
+const PICKED_TEMPLATE = 'slaidusha:start-template';
+
+function pickedTemplate(): string | null {
+    try {
+        const key = window.localStorage.getItem(PICKED_TEMPLATE);
+
+        return props.templates.some((t) => t.key === key) ? key : null;
+    } catch {
+        return null;
+    }
+}
+
 const startTemplate = ref(
-    props.templates.find((t) => t.key === 'precise')?.key ??
+    (typeof window !== 'undefined' ? pickedTemplate() : null) ??
+        props.templates.find((t) => t.key === 'precise')?.key ??
         props.templates[0]?.key ??
         null,
 );
@@ -291,6 +307,13 @@ function submitAnswers() {
             })(),
         },
         {
+            onSuccess: () => {
+                try {
+                    window.localStorage.removeItem(PICKED_TEMPLATE);
+                } catch {
+                    // приватный режим без хранилища — нечего стирать
+                }
+            },
             onError: (errors) => {
                 formError.value =
                     Object.values(errors)[0] ??

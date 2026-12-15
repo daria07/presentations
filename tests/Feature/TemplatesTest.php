@@ -94,11 +94,13 @@ test('чужой шаблон не примут', function () {
         ->assertSessionHasErrors('template');
 });
 
-test('у новых шаблонов в галерее картинка-превью, у старых — мини-обложка', function () {
+test('у шаблонов в галерее картинка-превью и раздел', function () {
     $list = collect(Templates::forUi())->keyBy('key');
 
     expect($list['luxury']['preview'])->toStartWith('/images/templates/luxury.webp?v=')
-        ->and($list['precise']['preview'])->toBeNull()
+        ->and($list['precise']['preview'])->toStartWith('/images/templates/precise.webp?v=')
+        // Превью есть у всех девяти: без картинки галерея рисовала бы мини-обложку
+        ->and($list->whereNull('preview')->count())->toBe(0)
         // Разделы галереи: старые темы — «Простые», новые — «Дизайнерские»
         ->and($list->where('group', 'simple')->keys()->all())->toBe(['precise', 'bold', 'soft'])
         ->and($list->where('group', 'design')->count())->toBe(6);
