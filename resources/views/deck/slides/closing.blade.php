@@ -43,12 +43,14 @@
         @if (filled($slide['subheading'] ?? null))
             <p class="subheading"{!! $edit('subheading', 'font-size: 14pt; margin-top: 7mm;') !!}>{{ $slide['subheading'] }}</p>
         @endif
+        {{-- Цвет текста тезисов — от цвета текста обложки, а не белый:
+             у светлых обложек (жёлтый «Брутализм») белый текст пропадал --}}
         @if ($bullets !== [])
             <div style="display:flex; gap:10mm; margin-top:12mm;">
                 @foreach ($bullets as $b)
                     <div style="flex:1;"{!! $item('bullets', $loop->index) !!}>
                         <div{!! $edit('bullets.'.$loop->index.'.title', 'font-weight:700; font-size:12.5pt; margin-bottom:2mm;') !!}>{{ $b['title'] }}</div>
-                        <div{!! $edit('bullets.'.$loop->index.'.text', 'font-size:11pt; line-height:1.45; color:rgba(255,255,255,.7);') !!}>{{ $b['text'] }}</div>
+                        <div{!! $edit('bullets.'.$loop->index.'.text', 'font-size:11pt; line-height:1.45; color:color-mix(in srgb, var(--cover-ink) 72%, transparent);') !!}>{{ $b['text'] }}</div>
                     </div>
                 @endforeach
             </div>

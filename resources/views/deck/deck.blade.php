@@ -1157,13 +1157,21 @@
 @php($noRule = is_array($first) && ($first['layout'] ?? null) === 'title' && in_array(\App\Services\Deck\LayoutVariants::cover($first, filled($first['image']['src'] ?? null)), ['split', 'bottom', 'center'], true))
 <div class="deck" data-palette="{{ $paletteKey }}" data-theme="{{ $themeKey }}" data-style="{{ $style }}">
 @foreach ($slides as $i => $slide)
+    {{-- Своя разметка слайда у дизайн-системы (styles/<стиль>/slides/),
+         иначе общая. Правила для своей разметки — styles/README.md --}}
     @php($slideHtml = view()->first(
-        ['deck.slides.'.$slide['layout'], 'deck.slides.bullets'],
+        ['deck.styles.'.$style.'.slides.'.$slide['layout'], 'deck.slides.'.$slide['layout'], 'deck.slides.bullets'],
         ['slide' => $slide, 'index' => $i, 'total' => count($slides), 'deckTitle' => $title, 'edit' => $fieldFor($slide), 'item' => $item, 'editable' => $editable]
     )->render())
     @if ($editable)
         {{-- data-list — какой список на слайде пополняет кнопка «+» --}}
         @php($slideHtml = preg_replace('/<div class="slide\b/', '<div data-n="'.(int) ($slide['_n'] ?? $i).'" data-list="'.\App\Services\Deck\DeckRenderer::listOf((string) $slide['layout']).'" data-max="'.\App\Services\Deck\DeckRenderer::listMax((string) $slide['layout']).'" data-can-image="'.(in_array($slide['layout'], ['bullets', 'quote', 'bignumber', 'title', 'text'], true) && blank($slide['image']['src'] ?? null) ? '1' : '').'" class="slide', $slideHtml, 1) ?? $slideHtml)
+    @endif
+    {{-- Общие элементы дизайн-системы на каждом слайде (боковая колонка,
+         номер раздела): styles/<стиль>/partials/slide-extra.blade.php.
+         Кладём последним ребёнком слайда, как и водяной знак --}}
+    @if (view()->exists('deck.styles.'.$style.'.partials.slide-extra'))
+        @php($slideHtml = \Illuminate\Support\Str::replaceLast('</div>', view('deck.styles.'.$style.'.partials.slide-extra', ['slide' => $slide, 'index' => $i, 'total' => count($slides), 'html' => $slideHtml])->render().'</div>', $slideHtml))
     @endif
     {{-- Свой цвет фона слайда: цвета текста подстраиваются под него --}}
     @php($slideHtml = \App\Services\Deck\DeckRenderer::withBackground($slideHtml, $slide['background'] ?? null))

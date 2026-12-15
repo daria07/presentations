@@ -91,9 +91,24 @@ final class Templates
                 'coverAccent' => $palette['cover_accent'],
                 'accent' => $palette['accent'],
                 'paper' => $palette['paper'],
+                'preview' => self::preview((string) $key),
+                // Раздел галереи: simple — «Простые», design — «Дизайнерские»
+                'group' => ($t['group'] ?? null) === 'design' ? 'design' : 'simple',
             ];
         }
 
         return $list;
+    }
+
+    /**
+     * Картинка-превью шаблона для галереи (public/images/templates/<ключ>.webp):
+     * обложка и пара слайдов. Нет файла — галерея рисует мини-обложку сама.
+     * Время файла в адресе — чтобы новая картинка не застревала в кэше.
+     */
+    private static function preview(string $key): ?string
+    {
+        $file = public_path('images/templates/'.$key.'.webp');
+
+        return is_file($file) ? '/images/templates/'.$key.'.webp?v='.filemtime($file) : null;
     }
 }

@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import {
     ChartColumn,
+    LayoutTemplate,
     CreditCard,
     MessageCircle,
     MessagesSquare,
@@ -64,6 +65,11 @@ const mainNavItems = computed<NavItem[]>(() => [
         ? [
               { title: 'Админка', href: '/admin', icon: ShieldCheck },
               { title: 'Метрики', href: '/admin/metrics', icon: ChartColumn },
+              {
+                  title: 'Шаблоны',
+                  href: '/admin/templates',
+                  icon: LayoutTemplate,
+              },
               {
                   title: 'Чат',
                   href: '/admin/support',

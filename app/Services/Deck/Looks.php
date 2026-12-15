@@ -42,6 +42,8 @@ class Looks
     public static function palettes(): array
     {
         return collect(config('deck.palettes'))
+            // Гаммы дизайн-систем живут только в своём шаблоне
+            ->reject(fn (array $palette) => ! empty($palette['template_only']))
             ->map(fn (array $palette, string $key) => [
                 'key' => $key,
                 'name' => $palette['name'],

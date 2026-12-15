@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\MetricsController;
 use App\Http\Controllers\Admin\ReceiptController;
 use App\Http\Controllers\Admin\SupportController as AdminSupportController;
+use App\Http\Controllers\Admin\TemplateGalleryController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\VkIdController;
 use App\Http\Controllers\Billing\BillingController;
@@ -124,6 +125,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(EnsureAdmin::class)->prefix('admin')->name('admin.')->group(function () {
         Route::get('/', [AdminController::class, 'index'])->name('index');
         Route::get('users', [AdminController::class, 'users'])->name('users');
+
+        // Галерея шаблонов: одна презентация во всех шаблонах рядом
+        Route::get('templates', [TemplateGalleryController::class, 'index'])->name('templates');
+        Route::get('templates/{template}/preview', [TemplateGalleryController::class, 'preview'])
+            ->middleware('throttle:240,1,templates.preview:')
+            ->name('templates.preview');
         Route::get('users/{user}', [AdminController::class, 'user'])->name('user');
 
         // Просмотр чужой готовой презентации — как её видит владелец

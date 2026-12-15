@@ -434,7 +434,11 @@ class PresentationController extends Controller
 
         RenderPresentation::dispatch($presentation);
 
-        return $request->expectsJson() ? response()->json(['ok' => true]) : back();
+        // Страница сразу перерисовывает слайды по новой структуре,
+        // не дожидаясь перепечатки файла
+        return $request->expectsJson()
+            ? response()->json(['ok' => true, 'outline' => $presentation->outline])
+            : back();
     }
 
     /**

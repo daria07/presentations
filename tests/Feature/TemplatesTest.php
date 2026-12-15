@@ -39,18 +39,20 @@ function templatedDeck(): Presentation
     return $presentation;
 }
 
-test('шесть шаблонов — шесть разных обложек', function () {
+test('все шаблоны видны в интерфейсе, обложки — из известных раскладок', function () {
     $covers = array_column(config('deck.templates'), 'cover');
 
-    expect($covers)->toHaveCount(6)
-        ->and(array_unique($covers))->toHaveCount(6)
-        ->and(Templates::forUi())->toHaveCount(6);
+    // Шаблоны могут делить раскладку обложки («Швейцарский», «Брутализм»
+    // и «Мемфис» — без фото) — отличаются они темой и палитрой
+    expect($covers)->toHaveCount(9)
+        ->and(array_diff($covers, ['photo', 'split', 'bottom', 'center', 'plain', 'center-plain']))->toBe([])
+        ->and(Templates::forUi())->toHaveCount(9);
 });
 
 test('шаблон без фото обложку не рисует', function () {
-    expect(Templates::coverPhoto('minimal'))->toBeFalse()
-        ->and(Templates::coverPhoto('academic'))->toBeFalse()
-        ->and(Templates::coverPhoto('business'))->toBeTrue()
+    expect(Templates::coverPhoto('swiss'))->toBeFalse()
+        ->and(Templates::coverPhoto('memphis'))->toBeFalse()
+        ->and(Templates::coverPhoto('precise'))->toBeTrue()
         // Без шаблона — как всегда, с фото
         ->and(Templates::coverPhoto(null))->toBeTrue();
 });
@@ -60,18 +62,18 @@ test('смена шаблона у готовой презентации: офо
     $presentation = templatedDeck();
 
     $this->actingAs($presentation->user)
-        ->post(route('presentations.template', $presentation), ['template' => 'academic'])
+        ->post(route('presentations.template', $presentation), ['template' => 'soft'])
         ->assertRedirect();
 
     $presentation->refresh();
     $slides = $presentation->outline['slides'];
-    $allowed = config('deck.templates.academic.bullets');
+    $allowed = config('deck.templates.soft.bullets');
 
-    expect($presentation->template)->toBe('academic')
+    expect($presentation->template)->toBe('soft')
         ->and($presentation->theme)->toBe('soft')
         ->and($presentation->palette)->toBe('sage')
         ->and($presentation->status)->toBe(PresentationStatus::Generating)
-        ->and($slides[0]['variant'])->toBe('center-plain')
+        ->and($slides[0]['variant'])->toBe('center')
         ->and($slides[3]['variant'])->toBe('split')
         ->and([...$allowed, 'list'])->toContain($slides[1]['variant'])
         ->and([...$allowed, 'list'])->toContain($slides[2]['variant'])
@@ -90,4 +92,14 @@ test('чужой шаблон не примут', function () {
     $this->actingAs($presentation->user)
         ->post(route('presentations.template', $presentation), ['template' => 'nope'])
         ->assertSessionHasErrors('template');
+});
+
+test('у новых шаблонов в галерее картинка-превью, у старых — мини-обложка', function () {
+    $list = collect(Templates::forUi())->keyBy('key');
+
+    expect($list['luxury']['preview'])->toStartWith('/images/templates/luxury.webp?v=')
+        ->and($list['precise']['preview'])->toBeNull()
+        // Разделы галереи: старые темы — «Простые», новые — «Дизайнерские»
+        ->and($list->where('group', 'simple')->keys()->all())->toBe(['precise', 'bold', 'soft'])
+        ->and($list->where('group', 'design')->count())->toBe(6);
 });

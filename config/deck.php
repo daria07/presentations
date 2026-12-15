@@ -177,6 +177,110 @@ return [
             'cover_accent' => '#A9C0EA',
         ],
 
+        // Для шаблона «Премиум»: молочный фон, бордовый акцент, тёплое золото
+        'champagne' => [
+            'name' => 'Шампань',
+            'note' => 'Молочный фон, бордовый акцент и тёплое золото',
+            // Только для своего шаблона: в выборе гаммы её нет
+            'template_only' => true,
+            'paper' => '#F7F3EC',
+            'ink' => '#28231F',
+            'muted' => '#776D63',
+            'rule' => '#DED5C9',
+            'accent' => '#80505A',
+            'accent_ink' => '#633943',
+            'accent_soft' => '#EEE4DF',
+            'cover_bg' => '#38252B',
+            'cover_ink' => '#F8F2E9',
+            'cover_accent' => '#C7AA82',
+        ],
+
+        // Для шаблона «Швейцарский»: белое поле, графит, сигнальный красный
+        'swiss' => [
+            'name' => 'Швейцарская',
+            'note' => 'Белое поле, графитовая типографика и сигнальный красный',
+            // Только для своего шаблона: в выборе гаммы её нет
+            'template_only' => true,
+            'paper' => '#FFFFFF',
+            'ink' => '#111111',
+            'muted' => '#626262',
+            'rule' => '#D8D8D8',
+            'accent' => '#E1262F',
+            'accent_ink' => '#B51D25',
+            'accent_soft' => '#FCE9E9',
+            'cover_bg' => '#E1262F',
+            'cover_ink' => '#FFFFFF',
+            'cover_accent' => '#FFFFFF',
+        ],
+
+        // Палитры шаблонов «Брутализм», «Органический», «Неон», «Мемфис»
+        'brutalist' => [
+            'name' => 'Брутализм',
+            'note' => 'Тёплый белый, чёрный и кислотно-жёлтый акцент',
+            // Только для своего шаблона: в выборе гаммы её нет
+            'template_only' => true,
+            'paper' => '#F4F1E8',
+            'ink' => '#111111',
+            'muted' => '#55534E',
+            'rule' => '#111111',
+            'accent' => '#E8F044',
+            'accent_ink' => '#111111',
+            'accent_soft' => '#EEF2A7',
+            'cover_bg' => '#E8F044',
+            'cover_ink' => '#111111',
+            'cover_accent' => '#111111',
+        ],
+
+        'organic' => [
+            'name' => 'Органика',
+            'note' => 'Песочный, оливковый и природные оттенки',
+            // Только для своего шаблона: в выборе гаммы её нет
+            'template_only' => true,
+            'paper' => '#F3EBDD',
+            'ink' => '#302D24',
+            'muted' => '#77715F',
+            'rule' => '#D8CCB7',
+            'accent' => '#69734A',
+            'accent_ink' => '#39412B',
+            'accent_soft' => '#E5E3D0',
+            'cover_bg' => '#D9C7A5',
+            'cover_ink' => '#302D24',
+            'cover_accent' => '#69734A',
+        ],
+
+        'memphis' => [
+            'name' => 'Мемфис',
+            'note' => 'Яркий розовый, жёлтый, голубой и чёрный',
+            // Только для своего шаблона: в выборе гаммы её нет
+            'template_only' => true,
+            'paper' => '#FFFDF8',
+            'ink' => '#17151B',
+            'muted' => '#55515D',
+            'rule' => '#17151B',
+            'accent' => '#F018A8',
+            'accent_ink' => '#17151B',
+            'accent_soft' => '#FFF04A',
+            'cover_bg' => '#F018A8',
+            'cover_ink' => '#17151B',
+            'cover_accent' => '#FFF04A',
+        ],
+
+        'cyber' => [
+            'name' => 'Киберсиний',
+            'note' => 'Тёмный синий фон и светящийся голубой',
+            // Только для своего шаблона: в выборе гаммы её нет
+            'template_only' => true,
+            'paper' => '#0B1220',
+            'ink' => '#E8F1FF',
+            'muted' => '#8FA3BF',
+            'rule' => '#1E2B40',
+            'accent' => '#22D3EE',
+            'accent_ink' => '#67E8F9',
+            'accent_soft' => '#0F1E33',
+            'cover_bg' => '#0F2747',
+            'cover_ink' => '#F0F9FF',
+            'cover_accent' => '#22D3EE',
+        ],
     ],
 
     'themes' => [
@@ -217,6 +321,67 @@ return [
                 .'light paper texture, airy and calm.',
         ],
 
+        // Журнальная типографика: антиква в заголовках, тонкие линии
+        'luxury' => [
+            'name' => 'Журнальная',
+            'note' => 'Антиква в заголовках, тонкие линии, благородные оттенки',
+            'style' => 'luxury',
+            'font_display' => 'Cormorant Garamond',
+            'font_body' => 'Manrope',
+            'image_style' => 'Photorealistic luxury editorial photography, refined art direction, '
+                .'natural cinematic light, warm muted colors, tactile materials, elegant composition. '
+                .'Real-world photograph, not illustration, not 3D render, not digital art.',
+        ],
+
+        // Международный типографический стиль: сетка, крупный гротеск, контраст
+        'swiss' => [
+            'name' => 'Гротеск',
+            'note' => 'Типографическая сетка, крупный гротеск, прямые формы',
+            'style' => 'swiss',
+            'font_display' => 'IBM Plex Sans',
+            'font_body' => 'IBM Plex Sans',
+            'image_style' => 'Swiss editorial art direction, precise geometric composition, '
+                .'clean architecture, documentary photography, neutral grayscale palette '
+                .'with restrained signal-red accents. Real-world photograph, not illustration, '
+                .'not 3D render, not digital art.',
+        ],
+
+        // Стили только на CSS, без своих композиций
+        'brutalist' => [
+            'name' => 'Плакатная',
+            'note' => 'Плакатная типографика, жёсткие формы и контраст',
+            'style' => 'brutalist',
+            'font_display' => 'Unbounded',
+            'font_body' => 'Manrope',
+            'image_style' => 'Raw contemporary editorial photography, direct flash, hard shadows, industrial materials, concrete, metal, strong graphic framing, high contrast, minimal color with occasional acid-yellow accents. Real-world photograph, not illustration, not 3D render, not digital art.',
+        ],
+
+        'organic' => [
+            'name' => 'Органическая',
+            'note' => 'Натуральные материалы и мягкая типографика',
+            'style' => 'organic',
+            'font_display' => 'Lora',
+            'font_body' => 'Manrope',
+            'image_style' => 'Warm natural editorial photography, olive branches, linen, stone, sunlight, tactile natural materials, muted earthy colors. Photorealistic, not illustration.',
+        ],
+
+        'neon' => [
+            'name' => 'Неоновая',
+            'note' => 'Тёмная технологичная эстетика и яркие световые акценты',
+            'style' => 'neon',
+            'font_display' => 'Manrope',
+            'font_body' => 'Manrope',
+            'image_style' => 'Futuristic technology editorial photography, dark navy environments, cyan and electric blue light, luminous interfaces, realistic cinematic photography, not illustration.',
+        ],
+
+        'memphis' => [
+            'name' => 'Мемфис',
+            'note' => 'Геометрия, яркие цвета и игривые формы',
+            'style' => 'memphis',
+            'font_display' => 'Unbounded',
+            'font_body' => 'Manrope',
+            'image_style' => 'Playful Memphis design art direction, bold geometric shapes, vivid pink yellow cyan and black, clean graphic composition, contemporary editorial photography, no text.',
+        ],
     ],
 
     /*
@@ -234,74 +399,121 @@ return [
     | marker: number — чаще номера; dot — чаще точки.
     */
 
-    'default_template' => 'business',
+    'default_template' => 'precise',
 
     'templates' => [
 
-        'business' => [
-            'name' => 'Деловой',
-            'note' => 'Фото на обложке, строгие списки',
+        // Три исходные темы — шаблонами, с их стилями. «Строгая» — по умолчанию
+        'precise' => [
+            'name' => 'Строгая',
+            'note' => 'Прямые углы, волосяные линии, деловой тон',
             'theme' => 'precise',
             'palette' => 'fog',
             'cover' => 'photo',
             'closing' => 'dark',
+            'bullets' => ['list', 'columns', 'numbered', 'cards', 'lead'],
+            'marker' => 'number',
+        ],
+
+        'bold' => [
+            'name' => 'Модная',
+            'note' => 'Крупный гротеск, скругления, мягкие тени',
+            'theme' => 'bold',
+            'palette' => 'iris',
+            'cover' => 'bottom',
+            'closing' => 'dark',
+            'bullets' => ['cards', 'lead', 'list', 'columns'],
+            'marker' => 'number',
+        ],
+
+        'soft' => [
+            'name' => 'Мягкая',
+            'note' => 'Округлый шрифт, воздух, спокойный ритм',
+            'theme' => 'soft',
+            'palette' => 'sage',
+            'cover' => 'center',
+            'closing' => 'split',
+            'bullets' => ['list', 'cards', 'numbered'],
+            'marker' => 'dot',
+        ],
+
+        // Дизайн-системы
+        'luxury' => [
+            'name' => 'Премиум',
+            'note' => 'Журнальная типографика, молочный фон и глубокий бордовый',
+            'theme' => 'luxury',
+            'palette' => 'champagne',
+            // Раздел галереи: «Дизайнерские» (без поля — «Простые»)
+            'group' => 'design',
+            'cover' => 'plain',
+            'closing' => 'dark',
+            'bullets' => ['list', 'columns', 'lead'],
+            'marker' => 'dot',
+        ],
+
+        'swiss' => [
+            'name' => 'Швейцарский',
+            'note' => 'Типографическая сетка, крупные заголовки и красные акценты',
+            'theme' => 'swiss',
+            'palette' => 'swiss',
+            // Раздел галереи: «Дизайнерские» (без поля — «Простые»)
+            'group' => 'design',
+            'cover' => 'plain',
+            'closing' => 'split',
             'bullets' => ['list', 'columns', 'numbered'],
             'marker' => 'number',
         ],
 
-        'analytics' => [
-            'name' => 'Аналитика',
-            'note' => 'Обложка пополам, колонки и цифры',
-            'theme' => 'precise',
-            'palette' => 'lagoon',
-            'cover' => 'split',
-            'closing' => 'split',
-            'bullets' => ['columns', 'numbered', 'list'],
-            'marker' => 'dot',
-        ],
-
-        'magazine' => [
-            'name' => 'Журнал',
-            'note' => 'Название поверх фото, крупные акценты',
-            'theme' => 'bold',
-            'palette' => 'wine',
-            'cover' => 'bottom',
-            'closing' => 'dark',
-            'bullets' => ['lead', 'cards', 'list'],
-            'marker' => 'number',
-        ],
-
-        'atmosphere' => [
-            'name' => 'Атмосфера',
-            'note' => 'Тёмное фото и название по центру',
-            'theme' => 'soft',
-            'palette' => 'night',
-            'cover' => 'center',
-            'closing' => 'split',
-            'bullets' => ['list', 'columns', 'cards'],
-            'marker' => 'dot',
-        ],
-
-        'minimal' => [
-            'name' => 'Минимализм',
-            'note' => 'Без фото на обложке, только текст',
-            'theme' => 'precise',
-            'palette' => 'graphite',
+        'brutalist' => [
+            'name' => 'Брутализм',
+            'note' => 'Крупная типографика, чёрные блоки и кислотный акцент',
+            'theme' => 'brutalist',
+            'palette' => 'brutalist',
+            // Раздел галереи: «Дизайнерские» (без поля — «Простые»)
+            'group' => 'design',
             'cover' => 'plain',
             'closing' => 'dark',
-            'bullets' => ['list', 'numbered', 'columns'],
+            'bullets' => ['lead', 'numbered', 'columns'],
             'marker' => 'number',
         ],
 
-        'academic' => [
-            'name' => 'Академический',
-            'note' => 'Название по центру, спокойный тон',
-            'theme' => 'soft',
-            'palette' => 'sage',
-            'cover' => 'center-plain',
+        'organic' => [
+            'name' => 'Органический',
+            'note' => 'Тёплый, естественный и спокойный',
+            'theme' => 'organic',
+            'palette' => 'organic',
+            // Раздел галереи: «Дизайнерские» (без поля — «Простые»)
+            'group' => 'design',
+            'cover' => 'plain',
             'closing' => 'split',
-            'bullets' => ['list', 'numbered', 'cards'],
+            'bullets' => ['cards', 'list', 'columns'],
+            'marker' => 'dot',
+        ],
+
+        'neon' => [
+            'name' => 'Неон',
+            'note' => 'Технологичный, контрастный, цифровой',
+            'theme' => 'neon',
+            'palette' => 'cyber',
+            // Раздел галереи: «Дизайнерские» (без поля — «Простые»)
+            'group' => 'design',
+            'cover' => 'plain',
+            'closing' => 'dark',
+            'bullets' => ['numbered', 'columns', 'lead'],
             'marker' => 'number',
+        ],
+
+        'memphis' => [
+            'name' => 'Мемфис',
+            'note' => 'Яркий, креативный, геометричный',
+            'theme' => 'memphis',
+            'palette' => 'memphis',
+            // Раздел галереи: «Дизайнерские» (без поля — «Простые»)
+            'group' => 'design',
+            'cover' => 'plain',
+            'closing' => 'split',
+            'bullets' => ['cards', 'columns', 'numbered'],
+            'marker' => 'dot',
         ],
 
     ],

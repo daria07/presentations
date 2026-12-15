@@ -41,6 +41,11 @@ export default defineConfig({
                     weights: [400, 600, 800],
                     subsets: ['latin', 'cyrillic'],
                 }),
+                // «Журнальная»: заголовки шаблона «Премиум»
+                bunny('Cormorant Garamond', {
+                    weights: [500, 600, 700],
+                    subsets: ['latin', 'cyrillic'],
+                }),
                 bunny('Onest', {
                     // 700 и 800 — интерфейс: заголовки страниц и логотип
                     weights: [400, 500, 600, 700, 800],

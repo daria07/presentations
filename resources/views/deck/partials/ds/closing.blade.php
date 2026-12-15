@@ -1,0 +1,6 @@
+{{-- Общая композиция «Итог» дизайн-систем: разметка одна,
+     вид задаёт CSS стиля (.ds-*). Подключается из styles/<стиль>/slides/closing.blade.php
+     с $design — именем стиля. Корень начинается с class="slide — так сервер
+     находит его, чтобы пометить слайд для правки на месте --}}
+@php($bullets = array_slice($slide['bullets'] ?? [], 0, 6))
+<div class="slide ds-closing ds-closing--{{ $design }}" data-design="{{ $design }}"><div class="ds-close-main">@php($eyebrow = $slide['eyebrow'] ?? 'Итог')@if ($eyebrow !== '' || $editable)<div class="eyebrow" data-placeholder="Надпись"{!! $edit('eyebrow') !!}>{{ $eyebrow }}</div>@endif<h1{!! $edit('heading') !!}>{{ $slide['heading'] }}</h1>@if (filled($slide['subheading'] ?? null))<p class="subheading"{!! $edit('subheading') !!}>{{ $slide['subheading'] }}</p>@endif</div>@if ($bullets !== [])<div class="ds-close-points">@foreach ($bullets as $n => $b)<div class="ds-close-point"{!! $item('bullets', $loop->index) !!}><div class="ds-close-num">{{ str_pad((string) ($n + 1), 2, '0', STR_PAD_LEFT) }}</div><div class="bullet-title"{!! $edit('bullets.'.$loop->index.'.title') !!}>{{ $b['title'] }}</div><div class="bullet-text"{!! $edit('bullets.'.$loop->index.'.text') !!}>{{ $b['text'] }}</div></div>@endforeach</div>@endif<div class="pageno">{{ $index + 1 }} / {{ $total }}</div></div>

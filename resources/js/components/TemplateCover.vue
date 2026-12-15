@@ -4,6 +4,10 @@
  * композиция обложки шаблона (Templates::forUi). Фото — условное,
  * градиентом из цветов гаммы: настоящей картинки у шаблона нет,
  * а показать надо, где она будет и как ляжет название.
+ *
+ * У шаблона с картинкой-превью (preview: обложка и пара слайдов,
+ * нарисованы дизайнером) показываем её. Мини-обложка — того же
+ * формата, чтобы карточки в сетке были одной высоты.
  */
 import { computed } from 'vue';
 
@@ -20,6 +24,9 @@ export type TemplateCard = {
     coverAccent: string;
     accent: string;
     paper: string;
+    preview?: string | null;
+    /** Раздел галереи: simple — «Простые», design — «Дизайнерские» */
+    group?: 'simple' | 'design';
 };
 
 const props = defineProps<{ template: TemplateCard }>();
@@ -43,8 +50,16 @@ const ruled = computed(() => ['photo', 'plain'].includes(t.value.cover));
 </script>
 
 <template>
+    <img
+        v-if="t.preview"
+        :src="t.preview"
+        alt=""
+        loading="lazy"
+        class="bg-muted aspect-[7/6] w-full rounded-md object-cover object-top"
+    />
     <div
-        class="relative aspect-video w-full overflow-hidden rounded-md"
+        v-else
+        class="relative aspect-[7/6] w-full overflow-hidden rounded-md"
         :style="{ background: t.coverBg, color: t.coverInk }"
     >
         <!-- Фото: на весь слайд, справа или правой половиной -->

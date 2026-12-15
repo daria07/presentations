@@ -15,6 +15,7 @@
      Старые презентации без поля variant выглядят как раньше. --}}
 @php($variant = LayoutVariants::cover($slide, (bool) $image))
 
+{{-- slide--cover-art — обложка без фото: у дизайн-систем на ней фоновая иллюстрация (DeckArt) --}}
 <div @class([
     'slide', 'slide--cover', 'slide--bare',
     'slide--cover-photo' => $image && $variant === 'photo',
@@ -22,6 +23,7 @@
     'slide--cover-bottom' => $image && $variant === 'bottom',
     'slide--cover-center' => $variant === 'center',
     'slide--cover-center-photo' => $image && $variant === 'center',
+    'slide--cover-art' => ! $image,
 ])>
     @if ($image)
         @include('deck.partials.image', ['image' => $image])
