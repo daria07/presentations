@@ -994,7 +994,7 @@
                 padding-top: 4px;
             }
             /* Края бегущей строки шаблонов растворяются, а не обрезают карточки */
-            .tpl-slider {
+            .tpl-slider.is-marquee {
                 -webkit-mask-image: linear-gradient(
                     90deg,
                     transparent 0,
@@ -1018,7 +1018,7 @@
                 }
             }
             /* Точки у шаблонов — только на телефоне, где нет бегущей строки */
-            @media (min-width: 768px) {
+            @media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
                 .tpl-pagination--mobile {
                     display: none !important;
                 }
@@ -1341,7 +1341,7 @@
                                             rgba(185, 120, 62, 0.18);
                                     "
                                 ></span
-                                >СЛАЙД 01 / 06</span
+                                >СЛАЙД 01 / 08</span
                             >
                             <span
                                 class="deco-hide"
@@ -6224,13 +6224,16 @@
                скоростью. Человек сам листает (свайп, перетаскивание мышью) —
                бегущая строка выключается, листание обычное, по 0,6 с.
                Кто просил систему поменьше анимаций — без бегущей строки. */
-            // На телефоне — обычный слайдер со свайпом и точками, как у примеров
-            var MARQUEE =
-                !window.matchMedia('(prefers-reduced-motion: reduce)')
-                    .matches && window.matchMedia('(min-width: 768px)').matches;
+            // Бегущая строка — только на компьютере: широкий экран и мышь.
+            // На телефоне и планшете (палец вместо мыши) — обычный слайдер
+            // со свайпом и точками, как у примеров. Меняется на лету: повернули
+            // планшет или сузили окно — слайдер пересобирается.
+            var MARQUEE_MQ = window.matchMedia(
+                '(min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)',
+            );
 
             function marquee(sw) {
-                if (!MARQUEE) return;
+                if (!MARQUEE_MQ.matches) return;
                 var el = sw.el;
                 var stopped = false;
 
@@ -6242,7 +6245,7 @@
                     sw.animating = false;
                 }
                 function resume() {
-                    if (stopped) return;
+                    if (stopped || sw.destroyed) return;
                     // доезжаем до текущей карточки за остаток времени, дальше — сама
                     var target = -sw.slidesGrid[sw.activeIndex];
                     var size =
@@ -6268,13 +6271,20 @@
                     sw.params.speed = 600;
                     el.classList.remove('is-marquee');
                 }
+                function enter() {
+                    if (!stopped && !sw.destroyed) freeze();
+                }
 
                 el.classList.add('is-marquee');
-                el.addEventListener('mouseenter', function () {
-                    if (!stopped) freeze();
-                });
+                el.addEventListener('mouseenter', enter);
                 el.addEventListener('mouseleave', resume);
                 sw.on('touchStart', user);
+                // при пересборке слайдера снимаем обработчики старого
+                sw.on('destroy', function () {
+                    el.removeEventListener('mouseenter', enter);
+                    el.removeEventListener('mouseleave', resume);
+                    el.classList.remove('is-marquee');
+                });
             }
         </script>
         <script src="/l/v3/vendor/swiper.min.js" defer></script>
@@ -6321,32 +6331,41 @@
             // Слайдер шаблонов — как у примеров: телефон, планшет, компьютер
             window.addEventListener('DOMContentLoaded', function () {
                 if (!window.Swiper) return;
-                var tpl = new Swiper('.tpl-slider', {
-                    slidesPerView: 1.15,
-                    // Бегущая строка: лента едет непрерывно, по карточке за 5 с,
-                    // с постоянной скоростью (linear в CSS). Остальное — в marquee()
-                    speed: MARQUEE ? 5000 : 600,
-                    loop: MARQUEE,
-                    autoplay: MARQUEE
-                        ? { delay: 0, disableOnInteraction: false }
-                        : false,
-                    spaceBetween: 16,
-                    grabCursor: true,
-                    pagination: { el: '.tpl-pagination', clickable: true },
-                    watchOverflow: true,
-                    breakpoints: {
-                        640: { slidesPerView: 2.15, spaceBetween: 20 },
-                        1024: {
-                            slidesPerView: 3,
-                            spaceBetween: 20,
+                function initTpl() {
+                    var on = MARQUEE_MQ.matches;
+                    var tpl = new Swiper('.tpl-slider', {
+                        slidesPerView: 1.15,
+                        // Бегущая строка: лента едет непрерывно, по карточке за 5 с,
+                        // с постоянной скоростью (linear в CSS). Остальное — в marquee()
+                        speed: on ? 5000 : 600,
+                        loop: on,
+                        autoplay: on
+                            ? { delay: 0, disableOnInteraction: false }
+                            : false,
+                        spaceBetween: 16,
+                        grabCursor: true,
+                        pagination: { el: '.tpl-pagination', clickable: true },
+                        watchOverflow: true,
+                        breakpoints: {
+                            640: { slidesPerView: 2.15, spaceBetween: 20 },
+                            1024: {
+                                slidesPerView: 3,
+                                spaceBetween: 20,
+                            },
+                            1200: {
+                                slidesPerView: 4,
+                                spaceBetween: 20,
+                            },
                         },
-                        1200: {
-                            slidesPerView: 4,
-                            spaceBetween: 20,
-                        },
-                    },
+                    });
+                    marquee(tpl);
+                    return tpl;
+                }
+                var tpl = initTpl();
+                MARQUEE_MQ.addEventListener('change', function () {
+                    tpl.destroy(true, true);
+                    tpl = initTpl();
                 });
-                marquee(tpl);
             });
         </script>
     </body>
