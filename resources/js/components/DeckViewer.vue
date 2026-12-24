@@ -48,6 +48,9 @@ const props = withDefaults(
         activeField?: { slide: number; path: string } | null;
         /** Редактор: тексты с data-edit правятся прямо на слайде */
         editable?: boolean;
+        /** Миниатюры начинаются вровень с верхом слайда, а не от края
+            (демо шаблона): слайд стоит по центру, лента — с ним вровень */
+        alignRail?: boolean;
     }>(),
     {
         rail: true,
@@ -57,6 +60,7 @@ const props = withDefaults(
         locked: false,
         presentable: false,
         editable: false,
+        alignRail: false,
     },
 );
 
@@ -1509,6 +1513,17 @@ function fit() {
     slides.forEach((slide) => {
         slide.style.transform = `scale(${Math.max(scale, 0.05)})`;
     });
+
+    // Лента вровень со слайдом: верх слайда — по центру поля над кнопками
+    // (у поля снизу pb-12), у ленты свой отступ 8px
+    if (props.alignRail && railHost.value) {
+        const field = box.height - (props.controls ? 48 : 24);
+        const top = (field - slideHeight * Math.max(scale, 0.05)) / 2;
+        railHost.value.style.paddingTop =
+            presenting.value || compact.value
+                ? ''
+                : `${Math.max(0, Math.round(top - 8))}px`;
+    }
 }
 
 function keys(event: KeyboardEvent) {

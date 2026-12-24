@@ -19,6 +19,7 @@ use App\Http\Controllers\Presentations\PresentationController;
 use App\Http\Controllers\Presentations\PublicPresentationController;
 use App\Http\Controllers\Presentations\VersionController;
 use App\Http\Controllers\SupportController;
+use App\Http\Controllers\TemplateDemoController;
 use App\Http\Controllers\UnsubscribeController;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
@@ -65,6 +66,16 @@ Route::get('offer', [LegalController::class, 'offer'])->name('legal.offer');
 Route::get('privacy', [LegalController::class, 'privacy'])->name('legal.privacy');
 Route::get('consent', [LegalController::class, 'consent'])->name('legal.consent');
 Route::get('pricing', [LegalController::class, 'pricing'])->name('legal.pricing');
+
+// Демо шаблона: живые слайды в выбранном шаблоне, ссылки с лендинга
+Route::get('templates/{template}', [TemplateDemoController::class, 'show'])
+    ->where('template', '[a-z0-9-]+')
+    ->middleware('throttle:60,1,templates.demo:')
+    ->name('templates.demo');
+Route::get('templates/{template}/slides', [TemplateDemoController::class, 'slides'])
+    ->where('template', '[a-z0-9-]+')
+    ->middleware('throttle:60,1,templates.demo.slides:')
+    ->name('templates.demo.slides');
 
 // Публичная ссылка на готовую презентацию — без авторизации
 Route::get('p/{token}', [PublicPresentationController::class, 'show'])

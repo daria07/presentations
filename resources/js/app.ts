@@ -15,6 +15,8 @@ void createInertiaApp({
             case name === 'Welcome':
             // Показ по публичной ссылке — без меню и шапки сайта
             case name === 'presentations/Public':
+            // Демо шаблона: открывается и в окне на лендинге — тоже без меню
+            case name === 'templates/Demo':
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;

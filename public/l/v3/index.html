@@ -223,10 +223,15 @@
                 /* Ширина явно: в колонке флекса без неё Swiper растягивается
                    на всю ленту слайдов */
                 box-sizing: border-box;
+                /* Поля под тень карточек: Swiper обрезает всё за своими краями,
+                   поэтому место под тень — внутри, а отрицательные отступы
+                   возвращают карточки на сетку. По бокам поле узкое (иначе
+                   в нём видна соседняя карточка), поэтому тень у карточек
+                   примеров уходит вниз, а не в стороны */
                 width: calc(100% + 28px);
                 min-width: 0;
-                margin: -10px -14px -24px;
-                padding: 10px 14px 24px;
+                margin: -16px -14px -40px;
+                padding: 16px 14px 40px;
             }
             .ex-slider .swiper-slide {
                 display: flex;
@@ -949,7 +954,7 @@
                 transition: box-shadow 0.2s ease;
             }
             .d-ex:hover {
-                box-shadow: 0 14px 28px rgba(112, 71, 47, 0.22) !important;
+                box-shadow: 0 18px 24px -8px rgba(112, 71, 47, 0.3) !important;
             }
             .d-pag {
                 display: flex;
@@ -1027,6 +1032,80 @@
             .faq-toggle {
                 align-self: center;
                 margin-top: 16px;
+            }
+                    /* Заголовки секций — на две трети ширины: длинные переносятся на вторую
+               строку, а не тянутся во весь экран. Финальный призыв со своей шириной
+               (620px, по центру) не трогаем. На телефоне — во всю ширину */
+            section h2:not([style*="max-width"]) {
+                max-width: 68%;
+                text-wrap: balance;
+            }
+            @media (max-width: 767px) {
+                section h2:not([style*="max-width"]) {
+                    max-width: none;
+                }
+            }
+                    /* Окно демо шаблона: живые слайды /templates/<ключ>?embed=1 */
+            .tpl-modal {
+                position: fixed;
+                inset: 0;
+                z-index: 1000;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 24px;
+                background: rgba(41, 37, 31, 0.62);
+                backdrop-filter: blur(3px);
+            }
+            .tpl-modal.is-open {
+                display: flex;
+            }
+            .tpl-modal-box {
+                position: relative;
+                width: min(1240px, 100%);
+                height: min(820px, 100%);
+                border-radius: 14px;
+                overflow: hidden;
+                background: #f4e7ce;
+                box-shadow: 0 24px 60px rgba(20, 10, 5, 0.45);
+            }
+            .tpl-modal iframe {
+                display: block;
+                width: 100%;
+                height: 100%;
+                border: 0;
+            }
+            .tpl-modal-close {
+                position: absolute;
+                top: 12px;
+                right: 12px;
+                z-index: 2;
+                width: 40px;
+                height: 40px;
+                border: 0;
+                border-radius: 50%;
+                background: #fbf5ea;
+                color: #29251f;
+                font-size: 22px;
+                line-height: 1;
+                cursor: pointer;
+                box-shadow: 0 4px 12px rgba(60, 30, 10, 0.25);
+            }
+            .tpl-modal-close:hover {
+                background: #fff;
+            }
+            body.tpl-modal-lock {
+                overflow: hidden;
+            }
+            @media (max-width: 767px) {
+                .tpl-modal {
+                    padding: 0;
+                }
+                .tpl-modal-box {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: 0;
+                }
             }
         </style>
         <link rel="stylesheet" href="/l/v3/vendor/swiper.min.css" />
@@ -1643,41 +1722,13 @@
                                 border-radius: 12px;
                                 padding: clamp(28px, 4vw, 40px)
                                     clamp(28px, 4vw, 44px);
-                                background: #3a2519;
+                                background: #70472f;
                                 color: #f4e7ce;
                                 box-shadow: 0 12px 22px rgba(60, 30, 10, 0.28);
                                 display: flex;
                                 align-items: center;
                             "
                         >
-                            <img
-                                src="/l/v3/tex/leather.webp"
-                                alt=""
-                                aria-hidden="true"
-                                style="
-                                    position: absolute;
-                                    inset: 0;
-                                    z-index: -1;
-                                    width: 100%;
-                                    height: 100%;
-                                    object-fit: cover;
-                                    object-position: left top;
-                                "
-                            />
-                            <div
-                                aria-hidden="true"
-                                style="
-                                    position: absolute;
-                                    inset: 0;
-                                    z-index: -1;
-                                    background: linear-gradient(
-                                        135deg,
-                                        rgba(120, 76, 44, 0.3) 0%,
-                                        rgba(70, 42, 24, 0.4) 55%,
-                                        rgba(30, 16, 8, 0.48) 100%
-                                    );
-                                "
-                            ></div>
                             <div
                                 aria-hidden="true"
                                 style="
@@ -1813,17 +1864,6 @@
                         >
                             Как работает наш генератор
                         </h2>
-                        <p
-                            style="
-                                flex: 1 1 320px;
-                                margin: 0;
-                                font-size: 16px;
-                                color: #4a3e33;
-                            "
-                        >
-                            От темы до готовой презентации — около пяти минут,
-                            прямо в браузере.
-                        </p>
                     </div>
                     <div
                         style="
@@ -2087,19 +2127,6 @@
                         >
                             Шаблоны под любую задачу
                         </h2>
-                        <p
-                            style="
-                                flex: 1 1 320px;
-                                margin: 0;
-                                font-size: 16px;
-                                color: #4a3e33;
-                            "
-                        >
-                            Выбери шаблон — и собирай презентацию сразу в нём.
-                            Поменять можно и потом, в один клик: текст и
-                            картинки останутся. Каждую неделю добавляем новые
-                            шаблоны.
-                        </p>
                     </div>
                     <p
                         style="
@@ -2114,7 +2141,7 @@
                         От строгих до дизайнерских · новые каждую неделю
                     </p>
                     <div style="position: relative">
-                        <!-- Шаблоны: превью /images/templates/<ключ>.webp, ключи и названия — как в config/deck.php. Клик запоминает шаблон (см. скрипт внизу) -->
+                        <!-- Шаблоны: превью /images/templates/<ключ>.webp, ключи и названия — как в config/deck.php. Клик открывает демо шаблона /templates/<ключ> (живые слайды), оттуда — «Выбрать этот шаблон» -->
                         <div
                             class="tpl-slider swiper"
                             aria-label="Шаблоны"
@@ -2123,7 +2150,7 @@
                             <div class="swiper-wrapper">
                                 <a
                                     class="d-tpl swiper-slide cta-link"
-                                    href="/try"
+                                    href="/templates/precise"
                                     data-template="precise"
                                     style="
                                         display: flex;
@@ -2169,21 +2196,11 @@
                                             Прямые углы, волосяные линии,
                                             деловой тон
                                         </p>
-                                        <span
-                                            class="d-go"
-                                            style="
-                                                margin-top: 4px;
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #70472f;
-                                            "
-                                            >Собрать в этом шаблоне →</span
-                                        >
                                     </div>
                                 </a>
                                 <a
                                     class="d-tpl swiper-slide cta-link"
-                                    href="/try"
+                                    href="/templates/luxury"
                                     data-template="luxury"
                                     style="
                                         display: flex;
@@ -2229,21 +2246,11 @@
                                             Журнальная типографика, молочный фон
                                             и глубокий бордовый
                                         </p>
-                                        <span
-                                            class="d-go"
-                                            style="
-                                                margin-top: 4px;
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #70472f;
-                                            "
-                                            >Собрать в этом шаблоне →</span
-                                        >
                                     </div>
                                 </a>
                                 <a
                                     class="d-tpl swiper-slide cta-link"
-                                    href="/try"
+                                    href="/templates/swiss"
                                     data-template="swiss"
                                     style="
                                         display: flex;
@@ -2289,21 +2296,11 @@
                                             Типографическая сетка, крупные
                                             заголовки и красные акценты
                                         </p>
-                                        <span
-                                            class="d-go"
-                                            style="
-                                                margin-top: 4px;
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #70472f;
-                                            "
-                                            >Собрать в этом шаблоне →</span
-                                        >
                                     </div>
                                 </a>
                                 <a
                                     class="d-tpl swiper-slide cta-link"
-                                    href="/try"
+                                    href="/templates/neon"
                                     data-template="neon"
                                     style="
                                         display: flex;
@@ -2348,21 +2345,11 @@
                                         >
                                             Технологичный, контрастный, цифровой
                                         </p>
-                                        <span
-                                            class="d-go"
-                                            style="
-                                                margin-top: 4px;
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #70472f;
-                                            "
-                                            >Собрать в этом шаблоне →</span
-                                        >
                                     </div>
                                 </a>
                                 <a
                                     class="d-tpl swiper-slide cta-link"
-                                    href="/try"
+                                    href="/templates/bold"
                                     data-template="bold"
                                     style="
                                         display: flex;
@@ -2408,21 +2395,11 @@
                                             Крупный гротеск, скругления, мягкие
                                             тени
                                         </p>
-                                        <span
-                                            class="d-go"
-                                            style="
-                                                margin-top: 4px;
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #70472f;
-                                            "
-                                            >Собрать в этом шаблоне →</span
-                                        >
                                     </div>
                                 </a>
                                 <a
                                     class="d-tpl swiper-slide cta-link"
-                                    href="/try"
+                                    href="/templates/brutalist"
                                     data-template="brutalist"
                                     style="
                                         display: flex;
@@ -2468,21 +2445,11 @@
                                             Крупная типографика, чёрные блоки и
                                             кислотный акцент
                                         </p>
-                                        <span
-                                            class="d-go"
-                                            style="
-                                                margin-top: 4px;
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #70472f;
-                                            "
-                                            >Собрать в этом шаблоне →</span
-                                        >
                                     </div>
                                 </a>
                                 <a
                                     class="d-tpl swiper-slide cta-link"
-                                    href="/try"
+                                    href="/templates/organic"
                                     data-template="organic"
                                     style="
                                         display: flex;
@@ -2527,21 +2494,11 @@
                                         >
                                             Тёплый, естественный и спокойный
                                         </p>
-                                        <span
-                                            class="d-go"
-                                            style="
-                                                margin-top: 4px;
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #70472f;
-                                            "
-                                            >Собрать в этом шаблоне →</span
-                                        >
                                     </div>
                                 </a>
                                 <a
                                     class="d-tpl swiper-slide cta-link"
-                                    href="/try"
+                                    href="/templates/soft"
                                     data-template="soft"
                                     style="
                                         display: flex;
@@ -2587,21 +2544,11 @@
                                             Округлый шрифт, воздух, спокойный
                                             ритм
                                         </p>
-                                        <span
-                                            class="d-go"
-                                            style="
-                                                margin-top: 4px;
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #70472f;
-                                            "
-                                            >Собрать в этом шаблоне →</span
-                                        >
                                     </div>
                                 </a>
                                 <a
                                     class="d-tpl swiper-slide cta-link"
-                                    href="/try"
+                                    href="/templates/memphis"
                                     data-template="memphis"
                                     style="
                                         display: flex;
@@ -2646,16 +2593,6 @@
                                         >
                                             Яркий, креативный, геометричный
                                         </p>
-                                        <span
-                                            class="d-go"
-                                            style="
-                                                margin-top: 4px;
-                                                font-size: 14px;
-                                                font-weight: 700;
-                                                color: #70472f;
-                                            "
-                                            >Собрать в этом шаблоне →</span
-                                        >
                                     </div>
                                 </a>
                             </div>
@@ -2738,7 +2675,7 @@
                             isolation: isolate;
                             border-radius: 12px;
                             padding: clamp(28px, 4vw, 44px);
-                            background: #3a2519;
+                            background: #70472f;
                             color: #f4e7ce;
                             box-shadow: 0 12px 22px rgba(60, 30, 10, 0.28);
                             display: flex;
@@ -2746,34 +2683,6 @@
                             gap: 32px;
                         "
                     >
-                        <img
-                            src="/l/v3/tex/leather.webp"
-                            alt=""
-                            aria-hidden="true"
-                            style="
-                                position: absolute;
-                                inset: 0;
-                                z-index: -1;
-                                width: 100%;
-                                height: 100%;
-                                object-fit: cover;
-                                object-position: center;
-                            "
-                        />
-                        <div
-                            aria-hidden="true"
-                            style="
-                                position: absolute;
-                                inset: 0;
-                                z-index: -1;
-                                background: linear-gradient(
-                                    135deg,
-                                    rgba(120, 76, 44, 0.3) 0%,
-                                    rgba(70, 42, 24, 0.4) 55%,
-                                    rgba(30, 16, 8, 0.48) 100%
-                                );
-                            "
-                        ></div>
                         <div
                             aria-hidden="true"
                             style="
@@ -3309,17 +3218,6 @@
                         >
                             Несколько нейросетей под капотом
                         </h2>
-                        <p
-                            style="
-                                flex: 1 1 320px;
-                                margin: 0;
-                                font-size: 16px;
-                                color: #e4d3b6;
-                            "
-                        >
-                            От тебя нужна только тема или текстовый документ, по
-                            которому нужно собрать презентацию.
-                        </p>
                     </div>
                     <div
                         style="
@@ -3702,8 +3600,8 @@
                                         background: #fbf5ea;
                                         color: #29251f;
                                         border: 1px solid #e6d3b0;
-                                        box-shadow: 0 10px 22px
-                                            rgba(112, 71, 47, 0.14);
+                                        box-shadow: 0 14px 20px -8px
+                                            rgba(112, 71, 47, 0.22);
                                     "
                                 >
                                     <img
@@ -3770,8 +3668,8 @@
                                         background: #fbf5ea;
                                         color: #29251f;
                                         border: 1px solid #e6d3b0;
-                                        box-shadow: 0 10px 22px
-                                            rgba(112, 71, 47, 0.14);
+                                        box-shadow: 0 14px 20px -8px
+                                            rgba(112, 71, 47, 0.22);
                                     "
                                 >
                                     <img
@@ -3838,8 +3736,8 @@
                                         background: #fbf5ea;
                                         color: #29251f;
                                         border: 1px solid #e6d3b0;
-                                        box-shadow: 0 10px 22px
-                                            rgba(112, 71, 47, 0.14);
+                                        box-shadow: 0 14px 20px -8px
+                                            rgba(112, 71, 47, 0.22);
                                     "
                                 >
                                     <img
@@ -3907,8 +3805,8 @@
                                         background: #fbf5ea;
                                         color: #29251f;
                                         border: 1px solid #e6d3b0;
-                                        box-shadow: 0 10px 22px
-                                            rgba(112, 71, 47, 0.14);
+                                        box-shadow: 0 14px 20px -8px
+                                            rgba(112, 71, 47, 0.22);
                                     "
                                 >
                                     <img
@@ -3975,8 +3873,8 @@
                                         background: #fbf5ea;
                                         color: #29251f;
                                         border: 1px solid #e6d3b0;
-                                        box-shadow: 0 10px 22px
-                                            rgba(112, 71, 47, 0.14);
+                                        box-shadow: 0 14px 20px -8px
+                                            rgba(112, 71, 47, 0.22);
                                     "
                                 >
                                     <img
@@ -4043,8 +3941,8 @@
                                         background: #fbf5ea;
                                         color: #29251f;
                                         border: 1px solid #e6d3b0;
-                                        box-shadow: 0 10px 22px
-                                            rgba(112, 71, 47, 0.14);
+                                        box-shadow: 0 14px 20px -8px
+                                            rgba(112, 71, 47, 0.22);
                                     "
                                 >
                                     <img
@@ -4111,8 +4009,8 @@
                                         background: #fbf5ea;
                                         color: #29251f;
                                         border: 1px solid #e6d3b0;
-                                        box-shadow: 0 10px 22px
-                                            rgba(112, 71, 47, 0.14);
+                                        box-shadow: 0 14px 20px -8px
+                                            rgba(112, 71, 47, 0.22);
                                     "
                                 >
                                     <img
@@ -4179,8 +4077,8 @@
                                         background: #fbf5ea;
                                         color: #29251f;
                                         border: 1px solid #e6d3b0;
-                                        box-shadow: 0 10px 22px
-                                            rgba(112, 71, 47, 0.14);
+                                        box-shadow: 0 14px 20px -8px
+                                            rgba(112, 71, 47, 0.22);
                                     "
                                 >
                                     <img
@@ -4246,8 +4144,8 @@
                                         background: #fbf5ea;
                                         color: #29251f;
                                         border: 1px solid #e6d3b0;
-                                        box-shadow: 0 10px 22px
-                                            rgba(112, 71, 47, 0.14);
+                                        box-shadow: 0 14px 20px -8px
+                                            rgba(112, 71, 47, 0.22);
                                     "
                                 >
                                     <img
@@ -5202,7 +5100,7 @@
                                         display: flex;
                                         flex-direction: column;
                                         gap: 18px;
-                                        background: #3a2519;
+                                        background: #70472f;
                                         color: #f4e7ce;
                                         box-shadow:
                                             0 12px 22px rgba(60, 30, 10, 0.32),
@@ -5210,34 +5108,6 @@
                                                 rgba(255, 230, 200, 0.18);
                                     "
                                 >
-                                    <img
-                                        src="/l/v3/tex/leather.webp"
-                                        alt=""
-                                        aria-hidden="true"
-                                        style="
-                                            position: absolute;
-                                            inset: 0;
-                                            z-index: -1;
-                                            width: 100%;
-                                            height: 100%;
-                                            object-fit: cover;
-                                            object-position: right top;
-                                        "
-                                    />
-                                    <div
-                                        aria-hidden="true"
-                                        style="
-                                            position: absolute;
-                                            inset: 0;
-                                            z-index: -1;
-                                            background: linear-gradient(
-                                                135deg,
-                                                rgba(120, 76, 44, 0.3) 0%,
-                                                rgba(70, 42, 24, 0.4) 55%,
-                                                rgba(30, 16, 8, 0.48) 100%
-                                            );
-                                        "
-                                    ></div>
                                     <div
                                         aria-hidden="true"
                                         style="
@@ -5712,7 +5582,7 @@
                                 line-height: 1.1;
                             "
                         >
-                            Попробуй наш продукт без оплаты
+                            Создай первую презентацию бесплатно
                         </h2>
                         <form
                             action="/try"
@@ -6227,7 +6097,7 @@
         <script>
             /* Слайдер шаблонов — бегущей строкой (Swiper). Примеры листают вручную.
                Наведение — лента замирает на месте и потом доезжает с той же
-               скоростью. Человек сам листает (свайп, перетаскивание мышью) —
+               скоростью. Человек сам тащит ленту (свайп, перетаскивание мышью) —
                бегущая строка выключается, листание обычное, по 0,6 с.
                Кто просил систему поменьше анимаций — без бегущей строки. */
             // Бегущая строка — только на компьютере: широкий экран и мышь.
@@ -6251,7 +6121,7 @@
                     sw.animating = false;
                 }
                 function resume() {
-                    if (stopped || sw.destroyed) return;
+                    if (stopped || sw.destroyed || sw.autoplay.running) return;
                     // доезжаем до текущей карточки за остаток времени, дальше — сама
                     var target = -sw.slidesGrid[sw.activeIndex];
                     var size =
@@ -6261,14 +6131,18 @@
                         1,
                         Math.abs(sw.getTranslate() - target) / size,
                     );
-                    sw.once('transitionEnd', function () {
-                        if (!stopped && !el.matches(':hover'))
-                            sw.autoplay.start();
-                    });
-                    sw.slideTo(
-                        sw.activeIndex,
-                        Math.max(50, sw.params.speed * left),
-                    );
+                    var ms = Math.max(50, sw.params.speed * left);
+                    var started = false;
+                    function go() {
+                        if (started || stopped || sw.destroyed) return;
+                        started = true;
+                        sw.autoplay.start();
+                    }
+                    sw.once('transitionEnd', go);
+                    // transitionEnd бывает не приходит (переход оборвали фокусом,
+                    // окно перекрыло ленту) — запускаем и по таймеру
+                    setTimeout(go, ms + 150);
+                    sw.slideTo(sw.activeIndex, ms);
                 }
                 function user() {
                     if (stopped) return;
@@ -6277,21 +6151,99 @@
                     sw.params.speed = 600;
                     el.classList.remove('is-marquee');
                 }
+                // После закрытия окна курсор часто остаётся над лентой, и браузер
+                // присылает «навели» — лента замирала, и казалось, что сломалась.
+                // Пока курсор не выйдет и не вернётся, наведение не останавливает
+                var ignoreHover = false;
                 function enter() {
-                    if (!stopped && !sw.destroyed) freeze();
+                    if (!stopped && !sw.destroyed && !ignoreHover) freeze();
+                }
+                function leave() {
+                    ignoreHover = false;
+                    resume();
+                }
+                function afterModal() {
+                    ignoreHover = true;
+                    resume();
                 }
 
                 el.classList.add('is-marquee');
                 el.addEventListener('mouseenter', enter);
-                el.addEventListener('mouseleave', resume);
-                sw.on('touchStart', user);
+                el.addEventListener('mouseleave', leave);
+                // Останавливаем, только когда ленту правда тащат. Простой клик
+                // по карточке (открыть демо) — не повод: иначе после окна
+                // с шаблоном лента больше не ехала
+                sw.on('sliderMove', function () {
+                    // дрожание руки при клике — не перетаскивание
+                    if (Math.abs(sw.touches.diff || 0) > 12) user();
+                });
+                // окно с демо закрыли — лента едет дальше, даже если курсор
+                // остался над ней (раньше она стояла, пока его не уведёшь)
+                el.addEventListener('tpl:resume', afterModal);
                 // при пересборке слайдера снимаем обработчики старого
                 sw.on('destroy', function () {
                     el.removeEventListener('mouseenter', enter);
-                    el.removeEventListener('mouseleave', resume);
+                    el.removeEventListener('mouseleave', leave);
+                    el.removeEventListener('tpl:resume', afterModal);
                     el.classList.remove('is-marquee');
                 });
             }
+        </script>
+        <!-- Окно демо шаблона: открывается по клику на карточку шаблона -->
+        <div class="tpl-modal" id="tpl-modal" role="dialog" aria-modal="true" aria-label="Демо шаблона">
+            <div class="tpl-modal-box">
+                <button type="button" class="tpl-modal-close" aria-label="Закрыть">×</button>
+                <iframe title="Демо шаблона" loading="lazy"></iframe>
+            </div>
+        </div>
+        <script>
+            /* Карточка шаблона открывает демо (/templates/<ключ>) в окне, а не
+               уводит со страницы. Без скриптов, с Ctrl/Cmd или средней кнопкой —
+               обычная ссылка. Метки рекламы из адреса уходят в окно, а оттуда
+               кнопкой «Выбрать этот шаблон» — на /try */
+            (function () {
+                var modal = document.getElementById('tpl-modal');
+                if (!modal) return;
+                var frame = modal.querySelector('iframe');
+
+                function open(key) {
+                    var q = new URLSearchParams(window.location.search);
+                    q.set('embed', '1');
+                    frame.src = '/templates/' + key + '?' + q.toString();
+                    modal.classList.add('is-open');
+                    document.body.classList.add('tpl-modal-lock');
+                    modal.querySelector('.tpl-modal-close').focus();
+                }
+                function close() {
+                    modal.classList.remove('is-open');
+                    document.body.classList.remove('tpl-modal-lock');
+                    frame.src = 'about:blank';
+                    // Фокус на карточку не возвращаем: Swiper на фокус листает
+                    // ленту к ней и обрывает бегущую строку.
+                    // Лента замерла под курсором, пока он был на карточке —
+                    // даём ей ехать дальше
+                    var slider = document.querySelector('.tpl-slider');
+                    if (slider) slider.dispatchEvent(new Event('tpl:resume'));
+                }
+
+                document.addEventListener('click', function (e) {
+                    var card = e.target.closest('a.d-tpl[data-template]');
+                    if (!card || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    open(card.getAttribute('data-template'));
+                });
+                modal.querySelector('.tpl-modal-close').addEventListener('click', close);
+                modal.addEventListener('click', function (e) {
+                    if (e.target === modal) close();
+                });
+                document.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
+                });
+                // Esc внутри окна: страница демо просит закрыть
+                window.addEventListener('message', function (e) {
+                    if (e.origin === window.location.origin && e.data === 'tpl-modal-close') close();
+                });
+            })();
         </script>
         <script src="/l/v3/vendor/swiper.min.js" defer></script>
         <script>
