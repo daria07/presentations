@@ -1033,19 +1033,19 @@
                 align-self: center;
                 margin-top: 16px;
             }
-                    /* Заголовки секций — на две трети ширины: длинные переносятся на вторую
+            /* Заголовки секций — на две трети ширины: длинные переносятся на вторую
                строку, а не тянутся во весь экран. Финальный призыв со своей шириной
                (620px, по центру) не трогаем. На телефоне — во всю ширину */
-            section h2:not([style*="max-width"]) {
+            section h2:not([style*='max-width']) {
                 max-width: 68%;
                 text-wrap: balance;
             }
             @media (max-width: 767px) {
-                section h2:not([style*="max-width"]) {
+                section h2:not([style*='max-width']) {
                     max-width: none;
                 }
             }
-                    /* Окно демо шаблона: живые слайды /templates/<ключ>?embed=1 */
+            /* Окно демо шаблона: живые слайды /templates/<ключ>?embed=1 */
             .tpl-modal {
                 position: fixed;
                 inset: 0;
@@ -6190,9 +6190,21 @@
             }
         </script>
         <!-- Окно демо шаблона: открывается по клику на карточку шаблона -->
-        <div class="tpl-modal" id="tpl-modal" role="dialog" aria-modal="true" aria-label="Демо шаблона">
+        <div
+            class="tpl-modal"
+            id="tpl-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Демо шаблона"
+        >
             <div class="tpl-modal-box">
-                <button type="button" class="tpl-modal-close" aria-label="Закрыть">×</button>
+                <button
+                    type="button"
+                    class="tpl-modal-close"
+                    aria-label="Закрыть"
+                >
+                    ×
+                </button>
                 <iframe title="Демо шаблона" loading="lazy"></iframe>
             </div>
         </div>
@@ -6228,20 +6240,37 @@
 
                 document.addEventListener('click', function (e) {
                     var card = e.target.closest('a.d-tpl[data-template]');
-                    if (!card || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+                    if (
+                        !card ||
+                        e.ctrlKey ||
+                        e.metaKey ||
+                        e.shiftKey ||
+                        e.button !== 0
+                    )
+                        return;
                     e.preventDefault();
                     open(card.getAttribute('data-template'));
                 });
-                modal.querySelector('.tpl-modal-close').addEventListener('click', close);
+                modal
+                    .querySelector('.tpl-modal-close')
+                    .addEventListener('click', close);
                 modal.addEventListener('click', function (e) {
                     if (e.target === modal) close();
                 });
                 document.addEventListener('keydown', function (e) {
-                    if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
+                    if (
+                        e.key === 'Escape' &&
+                        modal.classList.contains('is-open')
+                    )
+                        close();
                 });
                 // Esc внутри окна: страница демо просит закрыть
                 window.addEventListener('message', function (e) {
-                    if (e.origin === window.location.origin && e.data === 'tpl-modal-close') close();
+                    if (
+                        e.origin === window.location.origin &&
+                        e.data === 'tpl-modal-close'
+                    )
+                        close();
                 });
             })();
         </script>

@@ -87,7 +87,9 @@ function back() {
                 <AppLogoMark class="size-6" />
                 <span class="hidden font-semibold sm:inline">Слайдуша</span>
             </a>
-            <h1 class="min-w-0 flex-1 truncate text-base font-semibold sm:text-lg">
+            <h1
+                class="min-w-0 flex-1 truncate text-base font-semibold sm:text-lg"
+            >
                 Шаблон «{{ props.template.name }}»
             </h1>
         </header>
