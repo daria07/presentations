@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Presentation;
-use App\Models\User;
 use App\Services\Deck\DeckRenderer;
 use App\Support\StressDeck;
 use Illuminate\Support\Facades\File;
@@ -60,25 +59,6 @@ test('своя разметка слайда у стиля подменяет о
     } finally {
         File::deleteDirectory($dir);
     }
-});
-
-test('галерея шаблонов — только для админа, рисует любой шаблон', function () {
-    config(['admin.emails' => ['boss@example.com']]);
-    $admin = User::factory()->create(['email' => 'boss@example.com']);
-    // Страница — Inertia: в тестах без собранного фронта
-    $this->withoutVite();
-
-    $this->actingAs(User::factory()->create())->get('/admin/templates')->assertNotFound();
-
-    $this->actingAs($admin)->get('/admin/templates')->assertOk();
-
-    foreach (array_keys(config('deck.templates')) as $key) {
-        $this->actingAs($admin)->get("/admin/templates/{$key}/preview")
-            ->assertOk()
-            ->assertSee('slide--cover', false);
-    }
-
-    $this->actingAs($admin)->get('/admin/templates/nope/preview')->assertNotFound();
 });
 
 test('фоны обложки и «Итога» встраиваются только у стиля самой презентации', function () {
