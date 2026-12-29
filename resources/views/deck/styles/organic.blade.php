@@ -5,7 +5,10 @@
 .slide h2{font-size:29pt;max-width:86%}.slide .subheading{max-width:72%;font-size:12pt}
 .slide .pageno{left:auto;right:22mm;bottom:9mm;color:var(--accent);font-family:var(--font-display);font-size:12pt}
 .slide .bullet,.slide .numbered-item,.slide .column,.slide .card,.slide .stat{border:0;border-radius:4mm;background:var(--accent-soft);box-shadow:none;padding:5mm}
-.slide .bullet-mark,.slide .numbered-num,.slide .column-num{color:var(--accent);font-family:var(--font-display);font-size:22pt}
+.slide .numbered-num,.slide .column-num{color:var(--accent);font-family:var(--font-display);font-size:22pt}
+/* Номер в кружке: кружок залит акцентом, поэтому цифра светлая и под размер
+   кружка. Раньше цифра была цветом акцента в 22pt — на заливке её не было видно */
+.slide .bullet-mark{color:var(--paper);font-family:var(--font-display);font-size:10pt}
 .slide .stat-value,.slide .bignum-value{font-family:var(--font-display);font-weight:600;color:var(--accent)}
 
 
@@ -29,7 +32,7 @@
 .slide .head,
 .slide .body,
 .slide .cover-text{position:relative;z-index:1}
-.ds-ornament--organic{right:18mm;top:16mm;width:26mm;height:16mm;border:1px solid var(--accent);border-radius:100% 0 100% 0;opacity:.5}
+
 
 /* Колонки: общая вёрстка убирает у первой колонки отступ слева (у неё
    нет своей рамки). Здесь у каждой колонки рамка или подложка — отступы
@@ -60,7 +63,7 @@
 .slide .ds-closing{display:grid;align-items:center;min-width:0}
 .slide .ds-close-points{min-width:0;max-width:100%}
 .slide .ds-close-num{font:700 10pt/1 var(--font-body);color:var(--accent);margin-bottom:2mm}
-.ds-timeline-list,.ds-process-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5mm;align-items:center}.ds-time-item,.ds-process-card{padding:7mm 6mm;background:var(--accent-soft);border-radius:22mm 5mm 22mm 5mm}.ds-time-item:nth-child(even),.ds-process-card:nth-child(even){transform:translateY(5mm);background:var(--paper);border:1px solid var(--rule)}.ds-time-value,.ds-process-num{font:500 31pt/1 var(--font-display);color:var(--accent);margin-bottom:5mm}.ds-closing{grid-template-columns:1fr .85fr;gap:10mm}.ds-closing .ds-close-main{padding:9mm;background:var(--accent-soft);border-radius:28mm 5mm 28mm 5mm}.ds-closing h1{font:500 35pt/1.08 var(--font-display)}.ds-close-point{padding:4mm;background:var(--paper);border:1px solid var(--rule);border-radius:12mm 3mm}
+.ds-timeline-list,.ds-process-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5mm;align-items:center}.ds-time-item,.ds-process-card{padding:7mm 6mm;background:var(--accent-soft);border-radius:22mm 5mm 22mm 5mm}.ds-time-item:nth-child(even),.ds-process-card:nth-child(even){transform:translateY(5mm);background:var(--paper);border:1px solid var(--rule)}.ds-time-value,.ds-process-num{font:500 31pt/1 var(--font-display);color:var(--accent);margin-bottom:5mm}.ds-closing{grid-template-columns:1fr .85fr;gap:10mm}.ds-closing .ds-close-main{padding:9mm;background:var(--accent-soft);border-radius:28mm 5mm 28mm 5mm}.ds-closing h1{font:500 35pt/1.08 var(--font-display)}.ds-close-point{padding:4mm;background:var(--paper);border:1px solid var(--rule);border-radius:12mm 3mm;margin-bottom:3mm}.ds-close-point:last-child{margin-bottom:0}
 
 /* Текстовый слайд: заголовок во всю ширину и по центру — ограничение
    ширины заголовка в стиле (.head { max-width }) сдвигало его влево */

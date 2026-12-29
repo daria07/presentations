@@ -557,8 +557,6 @@ function render() {
            не сразу замечал, что курсор всё ещё над ним */
         .editing .slide > .edit-add { display: block; opacity: .55; transition: opacity .12s; }
         .editing .slide:hover > .edit-add, .editing .slide > .edit-add:focus-visible { opacity: 1; }
-        .editing .slide:hover > .edit-image-add { display: block; }
-        .edit-image-add { display: none; }
         /* Карандаш меню слайда — всегда в левом верхнем углу. Важность
            нужна: на обложке у прямых детей слайда своё положение и ширина */
         .edit-slide-tools { display: none !important; }
@@ -578,8 +576,8 @@ function render() {
         }
         .edit-slide-menu svg { width: 4.6mm; height: 4.6mm; }
         .edit-slide-menu svg.chevron { width: 3.4mm; height: 3.4mm; opacity: .7; }
-        /* То же для «+ Пункт» и «+ Картинка»: на обложке их не растянуть */
-        .slide > .edit-add, .slide > .edit-image-add {
+        /* То же для «+ Пункт»: на обложке его не растянуть */
+        .slide > .edit-add {
             position: absolute !important; width: auto !important;
             height: auto !important; margin: 0 !important; z-index: 6 !important;
         }
@@ -588,14 +586,6 @@ function render() {
         .slide--image-right > .edit-add { left: 25% !important; }
         .slide--image-left > .edit-add { left: 75% !important; }
         .edit-slide-menu:hover { border-color: #4F6BF0; color: #2B4ACB; }
-        .edit-image-add {
-            position: absolute; top: 5mm; right: 5mm; z-index: 6;
-            padding: 2mm 5mm; border-radius: 3mm; cursor: pointer;
-            border: 1px dashed rgba(43, 74, 203, .8);
-            background: rgba(255, 255, 255, .94); color: #2B4ACB;
-            font: 600 10pt/1.2 system-ui, sans-serif;
-            box-shadow: 0 1px 6px rgba(0, 0, 0, .15);
-        }
         .edit-remove {
             position: absolute; top: 1mm; right: 1mm; z-index: 6;
             width: 6mm; height: 6mm; padding: 0; border: 0; border-radius: 50%;
@@ -796,15 +786,8 @@ function addItemControls(el: HTMLElement) {
 
         slide.appendChild(tools);
 
-        // Слайд без картинки, но вёрстка её принимает — «+ Картинка»
-        if (slide.dataset.canImage === '1') {
-            const picture = document.createElement('button');
-            picture.type = 'button';
-            picture.className = 'edit-image-add';
-            picture.dataset.imageAdd = '';
-            picture.textContent = '+ Картинка';
-            slide.appendChild(picture);
-        }
+        // Картинку добавляют из меню карандаша («Картинка → Добавить»):
+        // отдельная «+ Картинка» на слайде была не везде и путала
 
         const list = slide.dataset.list;
 
@@ -1267,18 +1250,6 @@ function makeEditable(el: HTMLElement) {
 
             if (menuButton.dataset.slideAi !== undefined) emit('ai', at);
             else emit('menu', at);
-
-            return;
-        }
-
-        const picture = (event.target as HTMLElement).closest?.<HTMLElement>(
-            '[data-image-add]',
-        );
-        const pictureOf = picture?.closest<HTMLElement>('.slide')?.dataset.n;
-
-        if (picture && pictureOf !== undefined) {
-            event.stopPropagation();
-            emit('image', Number(pictureOf));
 
             return;
         }

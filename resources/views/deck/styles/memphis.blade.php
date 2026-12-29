@@ -6,7 +6,9 @@
 .slide .subheading{max-width:72%;font-weight:600}
 .slide .pageno{left:auto;right:21mm;bottom:8mm;color:var(--accent);font-weight:900;font-size:14pt}
 .slide .bullet,.slide .numbered-item,.slide .column,.slide .card,.slide .stat{border:1mm solid var(--ink);border-radius:0;background:var(--accent-soft);box-shadow:2mm 2mm 0 var(--accent);padding:4mm 5mm}
-.slide .bullet-mark,.slide .numbered-num,.slide .column-num{color:var(--accent);font-weight:900;font-size:22pt}
+.slide .numbered-num,.slide .column-num{color:var(--accent);font-weight:900;font-size:22pt}
+/* Номер в кружке — под размер кружка: 22pt в него не помещались */
+.slide .bullet-mark{color:var(--accent);font-weight:900;font-size:10pt}
 .slide .stat-value,.slide .bignum-value{font-family:var(--font-display);font-weight:900;color:var(--accent)}
 
 
